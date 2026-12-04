@@ -1,1 +1,276 @@
-
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>雪原の短歌</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0}
+/* layout: full-screen snowfield, one poem at center. single look: snow is always white */
+:root{--snow:#e9edf1;--ink:#6d7a88;color-scheme:light}
+html,body{height:100%}
+body{background:var(--snow);color:var(--ink);overflow:hidden;font-family:"Shippori Mincho",serif}
+canvas{display:block;width:100%;height:100%}
+.bar{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;font-size:12px}
+button{white-space:nowrap;font:inherit;color:inherit;background:none;border:1px solid #b7c0ca;padding:6px 10px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#fx{position:fixed;inset:0;pointer-events:none}
+#st{background:rgba(233,237,241,.85);color:#53606e;padding:4px 8px}
+.bar{flex-wrap:wrap}
+button{background:rgba(233,237,241,.85)}
+#snow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom,0px));font-size:16px;padding:12px 24px}
+.acts{display:flex;gap:8px;margin-left:auto}
+#sheet{position:fixed;z-index:2;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(300px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px;padding:16px;background:#eef2f6;color:#3f4b58;box-shadow:0 8px 32px rgba(10,20,45,.4);font-size:14px}
+#sheet p{margin:0}
+#sheet a,#sheet button,#sheet input{font:inherit;color:inherit;text-align:center;text-decoration:none;border:1px solid #b7c0ca;padding:8px;background:#fff;min-width:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" role="img"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<button id="snow" hidden>新雪を降らせる</button>
+<div class="bar"><span id="st" aria-live="polite">雪原をひらいています</span><span class="acts"><button id="try" hidden>試し歩き</button><button id="share">友達を連れてくる</button></span></div>
+<div id="sheet" role="dialog" aria-label="友達を連れてくる" hidden>
+<p>この雪原を友達に知らせる</p>
+<a id="sx" target="_blank" rel="noopener">Xで送る</a><a id="sl" target="_blank" rel="noopener">LINEで送る</a><a id="sf" target="_blank" rel="noopener">Facebookで送る</a>
+<button id="copy">リンクをコピー</button><input id="url" readonly aria-label="このページのURL"><button id="close">閉じる</button>
+</div>
+<script>
+// ここにApps ScriptのウェブアプリURLを貼る（空なら、この画面だけのお試し表示）
+const API='';
+const LIMIT=50; // 判読率（%）がこれを下回ると、新雪のボタンが出る
+// 仮の歌。「/」が行の区切り。差し替え・追加は自由で、最後まで行くと最初に戻る
+const POEMS=[
+'足あとを残して/きみは読みにくる/読むほど雪の奥へゆく歌',
+'朝の窓ひらけば/白い息ひとつ/名前を呼ぶ前にほどける',
+'手袋の片方だけが/柵の上/持ち主を待つ形のままで',
+'バス停の時刻表から/こぼれ落ち/雪になりゆく午後の数字は',
+'やかんから湯気立つ部屋で/黙りあう/沈黙もまた温かい冬',
+'遠くから除雪車の音/まどろみの/底をゆっくり削って過ぎる',
+'書きかけの手紙しまえば/引き出しに/小さな冬がひとつ増えたり',
+'凍る道きみの歩幅に/合わせれば/いつもの町がすこし長いね',
+'灯油売る声が坂から/降りてきて/夕暮れどきをあたためてゆく',
+'みかんむく指の黄色を/見せ合って/今日の終わりを確かめている',
+'降る音はしないというのに/耳すます/母の寝息を聞いた夜のように',
+'自販機の光の中で/立ちどまり/帰る理由をひとつ数える',
+'犬の鼻雪にうずめて/嗅ぎあてる/わたしの知らぬ春のありかを',
+'消えるから読みにきたのと/言う人の/睫毛にとまる六花ひとひら',
+'鉄橋を渡る列車の/窓あかり/知らない人の暮らしが光る',
+'古書店の棚の奥から/出てきたる/誰かの栞に残る冬の日',
+'踏み出せばきゅうと鳴きたる/雪の上/ためらいもまた音になるのか',
+'月だけが起きている夜の/校庭に/まだ誰のでもない白がある',
+'溶けるまで待つと決めたる/約束を/ポケットの中握りなおして',
+'また同じ冬が来たねと/笑うとき/同じでないことふたり知ってる'
+];
+const $=id=>document.getElementById(id),c=$('c'),fx=$('fx'),st=$('st');
+let round=0,count=0,trials=0,busy=true,LINES=[],FS=54,W,H,S,dpr,ground,poem,note='',unknown=false;
+function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const mk=()=>{const e=document.createElement('canvas');e.width=c.width;e.height=c.height;return e};
+function world(g){g.setTransform(S*dpr,0,0,S*dpr,W/2*dpr,H/2*dpr)}
+// 歌の中心を原点に、右の行から縦に並べる
+function layout(){
+  const n=LINES.length,k=Math.min(1,760/Math.max(...LINES.map((l,i)=>[...l].length*59+i*45))),G=59*k,tall=Math.max(...LINES.map((l,i)=>[...l].length*G+i*45));
+  FS=Math.round(54*k);
+  return LINES.flatMap((l,col)=>[...l].map((ch,i)=>({ch,x:((n-1)/2-col)*(n>3?105:125),y:-tall/2+G/2+col*45+i*G})));
+}
+function buildGround(){
+  ground=mk();const g=ground.getContext('2d');g.fillStyle='#e9edf1';g.fillRect(0,0,c.width,c.height);
+  const r=rng(7);for(let i=0;i<W*H/14;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.7)':'rgba(150,168,188,.13)';g.fillRect(r()*c.width,r()*c.height,(1+r()*1.5)*dpr,(1+r())*dpr)}
+}
+// 指でなぞって雪を押し固めた溝。縁を崩し、内側の影と縁の光で凹みを出す
+function press(){
+  const mask=mk();let g=mask.getContext('2d');world(g);g.font='600 '+(layout(),FS)+'px "Klee One",serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin=g.lineCap='round';g.lineWidth=.6;g.fillStyle=g.strokeStyle='#000';
+  layout().forEach(({ch,x,y})=>{g.fillText(ch,x,y);g.strokeText(ch,x,y)});
+  // 輪郭を雪の粒に合わせて乱す
+  const w=c.width,h=c.height,src=g.getImageData(0,0,w,h),out=g.createImageData(w,h),r=rng(11),k=S*dpr;
+  const noise=cell=>{const nw=Math.ceil(w/cell)+2,n=Float32Array.from({length:nw*(Math.ceil(h/cell)+2)},()=>r()-.5);return(x,y)=>{const u=x/cell,v=y/cell,i=u|0,j=v|0,f=u-i,e=v-j,p=j*nw+i;return(n[p]*(1-f)+n[p+1]*f)*(1-e)+(n[p+nw]*(1-f)+n[p+nw+1]*f)*e}};
+  const nx=noise(5*k),ny=noise(5*k),fx=noise(2*k),fy=noise(2*k);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const sx=Math.round(x+(nx(x,y)*2+fx(x,y)*1)*k),sy=Math.round(y+(ny(x,y)*2+fy(x,y)*1)*k);if(sx>=0&&sy>=0&&sx<w&&sy<h)out.data[y*w*4+x*4+3]=src.data[sy*w*4+sx*4+3]}
+  g.putImageData(out,0,0);
+  const tint=color=>{const t=mk(),q=t.getContext('2d');q.drawImage(mask,0,0);q.globalCompositeOperation='source-in';q.fillStyle=color;q.fillRect(0,0,w,h);return t};
+  const res=mk(),o=res.getContext('2d');
+  const put=(img,dx,dy,blur)=>{o.filter=blur?`blur(${blur*k}px)`:'none';o.drawImage(img,dx*k,dy*k);o.filter='none'};
+  put(tint('rgba(255,255,255,.95)'),1.8,2.2,.8);   // 光の当たる向こう側の縁
+  put(tint('rgba(130,150,176,.28)'),-1,-1.3,1);    // 手前の縁
+  put(tint('#c3d0de'),0,0,.4);                     // 押し固められた底
+  const edge=mk(),q=edge.getContext('2d');q.drawImage(tint('rgba(82,107,141,.8)'),0,0);q.globalCompositeOperation='destination-out';q.filter=`blur(${1.5*k}px)`;q.drawImage(mask,2*k,2.6*k);
+  o.globalCompositeOperation='source-atop';put(edge,0,0,.5);
+  for(let i=0;i<W*H/16;i++){o.fillStyle=r()<.45?'rgba(255,255,255,.55)':'rgba(95,118,150,.2)';o.fillRect(r()*w,r()*h,1.3*dpr,1.3*dpr)}
+  // 掘れた雪の細かなかけら
+  o.globalCompositeOperation='destination-over';const d=out.data;
+  for(let i=0;i<30000;i++){const x=r()*w|0,y=r()*h|0;if(d[y*w*4+x*4+3]>128){const px=x+(r()-.5)*14*k,py=y+(r()-.5)*14*k,z=(.6+r()*1.4)*k;o.fillStyle='rgba(115,137,167,.3)';o.fillRect(px+k,py+k,z,z);o.fillStyle='#fbfdfe';o.fillRect(px,py,z,z)}}
+  return res;
+}
+function sole(g,x,y,a,fill,dx,dy,k){g.save();g.translate(x+dx,y+dy);g.rotate(a);g.fillStyle=fill;g.beginPath();g.ellipse(5,0,12*k,7.5*k,0,0,7);g.ellipse(-12,0,6.5*k,6*k,0,0,7);g.fill();g.restore()}
+// 街灯の灯りの位置（歌の中心が原点）
+const LAMPS=[[232,-285],[232,285]];
+let scene;
+// 雪の積もった植樹帯と街灯。人はここを歩かないので、足あとより上に描く
+function buildScene(){
+  scene=mk();const g=scene.getContext('2d');world(g);const r=rng(23),end=H/2/S+60;
+  const blob=(x,y,rx,ry,fill)=>{g.fillStyle=fill;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()};
+  const mound=(x,y,rx,ry)=>{g.save();g.shadowColor='rgba(80,102,134,.5)';g.shadowOffsetX=7*S*dpr;g.shadowOffsetY=9*S*dpr;g.shadowBlur=12*S*dpr;blob(x,y,rx,ry,'#e6ebf0');g.restore();
+    const l=g.createRadialGradient(x-rx*.35,y-ry*.4,2,x,y,Math.max(rx,ry));l.addColorStop(0,'#fff');l.addColorStop(.65,'#eef2f6');l.addColorStop(1,'#d3dde7');blob(x,y,rx,ry,l)};
+  // ひと続きの雪の畝。輪郭はゆるく波打たせる
+  const edge=(base,amp)=>{const pts=[];for(let y=-end;y<=end+40;y+=40)pts.push([base+(r()-.5)*amp,y]);return pts};
+  const right=edge(-236,13),left=edge(-293,11);
+  const trace=pts=>pts.forEach(([x,y],i)=>{const n=pts[i+1]||pts[i];g.quadraticCurveTo(x,y,(x+n[0])/2,(y+n[1])/2)});
+  const bed=g.createLinearGradient(-295,0,-232,0);bed.addColorStop(0,'#dce4ec');bed.addColorStop(.35,'#fff');bed.addColorStop(.7,'#eef2f6');bed.addColorStop(1,'#d5dee8');
+  g.save();g.shadowColor='rgba(80,102,134,.5)';g.shadowOffsetX=7*S*dpr;g.shadowOffsetY=5*S*dpr;g.shadowBlur=12*S*dpr;g.fillStyle=bed;g.beginPath();g.moveTo(right[0][0],right[0][1]);trace(right);const back=left.slice().reverse();g.lineTo(back[0][0],back[0][1]);trace(back);g.closePath();g.fill();g.restore();
+  // 雪からのぞく葉と小枝
+  for(let y=-end;y<end;y+=33){const x=-263+(r()-.5)*34,cy=y+(r()-.5)*20;
+    for(let i=0;i<15;i++){const a=r()*7,d=r()*13;blob(x+Math.cos(a)*d,cy+Math.sin(a)*d*.7,1.5+r()*3,1+r()*2,['#465a50','#5d7064','#6b5d52'][r()*3|0])}
+    for(let i=0;i<6;i++)blob(x+(r()-.5)*22,cy+(r()-.7)*13,2+r()*4,1.5+r()*3,'#f8fbfd')}
+  for(const[x,y]of LAMPS){const bx=x+52;
+    g.lineCap='round';g.strokeStyle='rgba(90,112,145,.28)';g.lineWidth=9;g.beginPath();g.moveTo(bx,y);g.lineTo(bx+34,y+46);g.stroke();
+    mound(bx,y,19,18);
+    g.strokeStyle='#4c5661';g.lineWidth=8;g.beginPath();g.moveTo(bx,y);g.lineTo(x,y);g.stroke();
+    g.strokeStyle='#f4f7fa';g.lineWidth=3.5;g.beginPath();g.moveTo(bx,y-2);g.lineTo(x+14,y-2);g.stroke();
+    blob(bx,y,7,7,'#3f4954');blob(x,y,21,21,'#48525d');mound(x-1,y-2,16,15);}
+}
+// ふだんは夜。新雪のときだけ夜が明けて朝になり、また日が暮れる
+const NIGHT=[52,66,108];
+// 新雪の演出の光（秒, 雪原に掛ける色, 街灯の明るさ）
+const SKY=[[0,NIGHT,1],[4,[40,54,94],1],[6,[116,118,168],.85],[7.5,[248,190,182],.35],[9,[255,238,208],0],[10,[255,255,255],0],[11.5,[255,255,255],0],[13,[250,190,135],.2],[14.5,[130,112,160],.8],[16,NIGHT,1]];
+function sky(t){let i=1;while(i<SKY.length-1&&t>SKY[i][0])i++;const[a,p,m]=SKY[i-1],[b,q,n]=SKY[i],k=Math.min(1,Math.max(0,(t-a)/(b-a)));return[p.map((v,j)=>v+(q[j]-v)*k|0),m+(n-m)*k]}
+const lightmap=document.createElement('canvas');
+// 空の色を掛け、暗いときは街灯を点ける
+function illuminate(g,col,on=1){
+  const w=fx.width,h=fx.height,k=S*dpr;
+  lightmap.width=w;lightmap.height=h;const m=lightmap.getContext('2d');m.fillStyle=`rgb(${col})`;m.fillRect(0,0,w,h);
+  m.globalCompositeOperation='lighter';
+  if(on>0)for(const[x,y]of LAMPS){const px=w/2+x*k,py=h/2+y*k,l=m.createRadialGradient(px,py,0,px,py,680*k);
+    l.addColorStop(0,`rgba(170,128,76,${on})`);l.addColorStop(.35,`rgba(125,95,60,${on})`);l.addColorStop(.7,`rgba(68,53,38,${on})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}
+  if(on>0){const l=m.createRadialGradient(w/2-70*k,h/2,0,w/2-70*k,h/2,430*k);l.addColorStop(0,`rgba(62,56,46,${on})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}
+  g.globalCompositeOperation='multiply';g.drawImage(lightmap,0,0);
+  g.globalCompositeOperation='screen';
+  if(on>0)for(const[x,y]of LAMPS){const px=w/2+x*k,py=h/2+y*k,l=g.createRadialGradient(px,py,0,px,py,62*k);
+    l.addColorStop(0,`rgba(255,246,215,${on})`);l.addColorStop(.28,`rgba(255,212,135,${on*.85})`);l.addColorStop(1,'rgba(255,190,100,0)');g.fillStyle=l;g.fillRect(px-62*k,py-62*k,124*k,124*k)}
+  g.globalCompositeOperation='source-over';
+}
+// lit: 街灯に照らされた今の雪原。毎コマこの上に雪を降らせる
+const lit=document.createElement('canvas');
+function shade(target,src){target.width=fx.width;target.height=fx.height;const g=target.getContext('2d');g.drawImage(src,0,0);illuminate(g,NIGHT)}
+function paint(){shade(lit,c)}
+// n人目の道。何首目か(round)と順番から、どの画面でも同じ道になる
+function steps(n){
+  const r=rng((Math.imul(n+1,2654435761)^Math.imul(round+1,40503))>>>0);
+  const tx=(r()-.5)*340,ty=(r()-.5)*680;let a=r()*Math.PI*2;
+  const bend=(r()-.5)*.025,L=34,N=44,list=[];
+  let x=tx-Math.cos(a)*L*N/2,y=ty-Math.sin(a)*L*N/2;
+  for(let i=0;i<N*1.6;i++){a+=bend+(r()-.5)*.12;x+=Math.cos(a)*L;y+=Math.sin(a)*L;const s=i%2?11:-11;list.push([x-Math.sin(a)*s,y+Math.cos(a)*s,a+(r()-.5)*.2])}
+  return list;
+}
+const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2);p.globalCompositeOperation='source-over'};
+// 判読率：一文字ごとに残った面積を調べる。画面の大きさに左右されない座標で計算する
+function readability(people){
+  const m=document.createElement('canvas');m.width=300;m.height=450;const g=m.getContext('2d',{willReadFrequently:true});
+  g.setTransform(.5,0,0,.5,150,225);g.fillStyle='#000';g.font='600 54px "Klee One",serif';g.textAlign='center';g.textBaseline='middle';
+  const chars=layout();g.font='600 '+FS+'px "Klee One",serif';chars.forEach(o=>g.fillText(o.ch,o.x,o.y));
+  const sum=()=>{const d=g.getImageData(0,0,300,450).data;return chars.map(o=>{let t=0;for(let y=Math.max(0,(o.y-28)/2+225|0);y<Math.min(450,(o.y+28)/2+225);y++)for(let x=Math.max(0,(o.x-28)/2+150|0);x<Math.min(300,(o.x+28)/2+150);x++)t+=d[(y*300+x)*4+3];return t})};
+  const before=sum();for(let n=0;n<Math.min(people,1000);n++)steps(n).forEach(f=>erase(g,f));const after=sum();
+  // 残り75%以上の字は読める、30%以下は読めない、その間はなだらかに
+  return 100*after.reduce((t,v,i)=>t+Math.min(1,Math.max(0,(v/(before[i]||1)-.3)/.45)),0)/chars.length;
+}
+function draw(){
+  const field=mk(),g=field.getContext('2d'),top=mk(),p=top.getContext('2d');
+  g.drawImage(ground,0,0);p.drawImage(poem,0,0);world(g);world(p);
+  for(let n=0;n<Math.min(count+trials,1000);n++)for(const f of steps(n)){const[x,y,a]=f;erase(p,f);
+    sole(g,x,y,a,'rgba(255,255,255,.85)',2,3,1.12);sole(g,x,y,a,'rgba(112,134,162,.34)',0,0,1);sole(g,x,y,a,'rgba(218,226,234,.75)',1.5,2,.7)}
+  const out=c.getContext('2d');out.drawImage(field,0,0);out.drawImage(top,0,0);out.drawImage(scene,0,0);
+  paint();
+}
+function status(){
+  const rate=readability(count+trials);
+  c.setAttribute('aria-label',rate<LIMIT?'足あとに埋もれた雪原':'雪原に書かれた短歌：'+LINES.join(' '));
+  st.textContent='通った人数　'+(unknown?'—':count+trials)+'人'+(note?'（'+note+'）':'');
+  $('snow').hidden=busy||rate>=LIMIT;
+}
+function setPoem(){LINES=POEMS[round%POEMS.length].split('/');poem=press()}
+function build(){
+  dpr=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=fx.width=W*dpr;c.height=fx.height=H*dpr;S=Math.min(W/600,H/900);
+  buildGround();buildScene();setPoem();draw();status();
+}
+const ease=(a,b,t)=>{const k=Math.min(1,Math.max(0,(t-a)/(b-a)));return k*k*(3-2*k)};
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 雪の粒（ふちの柔らかさ違いを先に作っておく）
+const SPRITES=[.15,.45,.75].map(core=>{const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d'),l=g.createRadialGradient(24,24,0,24,24,24);l.addColorStop(0,'#eef3ff');l.addColorStop(core,'rgba(238,243,255,.85)');l.addColorStop(1,'rgba(238,243,255,0)');g.fillStyle=l;g.fillRect(0,0,48,48);return e});
+const flakes=Array.from({length:1200},()=>({x:Math.random(),y:Math.random(),z:Math.random(),p:Math.random()*7}));
+// 真上から見下ろす雪：目の近くでは大きくぼんやり、雪原へ遠ざかるほど小さく中央寄りになる
+function snowfall(g,t,storm){
+  const w=fx.width,h=fx.height,usual=Math.min(260,W*H/1400|0),heavy=Math.min(1200,W*H/320|0),n=usual+(heavy-usual)*storm|0;
+  for(let i=0;i<n;i++){
+    const f=flakes[i],life=(f.y+t*(.09+f.z*.07))%1,depth=.18+.82*life; // 0.18=目の前, 1=雪面
+    const gx=f.x-.5+Math.sin(t*(.5+f.z)+f.p)*.012+(life-.5)*.035,gy=((f.p*13.37)%1)-.5+Math.cos(t*(.4+f.z)+f.p)*.012;
+    const x=w/2+gx*w*1.15/depth,y=h/2+gy*h*1.15/depth,rad=(.7+f.z*1.1)*dpr/depth*1.5;
+    if(x<-rad||y<-rad||x>w+rad||y>h+rad)continue;
+    g.globalAlpha=Math.min(1,life/.08)*Math.min(1,(1-life)/.1)*(.3+.6*Math.min(1,depth*1.3));
+    g.drawImage(SPRITES[depth<.35?0:depth<.65?1:2],x-rad,y-rad,rad*2,rad*2);
+  }
+  g.globalAlpha=1;
+}
+let storming=null,last=0,clock=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  if(!ground||now-last<30)return;
+  const dt=Math.min(.1,(now-last)/1000);last=now;if(!still)clock+=dt;
+  const g=fx.getContext('2d'),w=fx.width,h=fx.height;
+  let storm=0;
+  if(!storming)g.drawImage(lit,0,0,w,h);
+  else{
+    storming.start??=now;const t=(now-storming.start)/1000,len=still?2:16;
+    // 古い足あとの上に雪が積もり、明け方に次の歌が現れる
+    const cover=still?1-ease(0,len,t):1-ease(6.5,9,t);
+    g.drawImage(still?lit:c,0,0,w,h);
+    if(cover>0){g.globalAlpha=cover;g.drawImage(storming.old,0,0,w,h);if(!still){g.globalAlpha=cover*ease(1.5,6,t);g.drawImage(storming.plain,0,0,w,h)}g.globalAlpha=1}
+    if(!still){illuminate(g,...sky(t));storm=ease(0,2,t)*(1-ease(7,10,t))}
+    if(t>=len){storming=null;busy=false;status()}
+  }
+  snowfall(g,clock,storm);
+}
+function newSnow(next){
+  // 動きを減らす設定では、夜のまま歌だけを切り替える
+  const old=document.createElement('canvas');old.width=c.width;old.height=c.height;old.getContext('2d').drawImage(still?lit:c,0,0);
+  next();draw();
+  const plain=mk(),p=plain.getContext('2d');p.drawImage(ground,0,0);p.drawImage(scene,0,0);
+  storming={old,plain};
+}
+requestAnimationFrame(frame);
+async function ask(q){const r=await fetch(API+q,{signal:AbortSignal.timeout(20000)}),d=await r.json();if(!Number.isInteger(d.round)||!Number.isInteger(d.count))throw 0;return d}
+$('snow').onclick=async()=>{
+  busy=true;$('snow').hidden=true;note='';
+  let d={round:round+1,count:0};
+  // 試し歩きで埋めただけのときは、みんなの雪原は変えない
+  if(API&&readability(count)<LIMIT){try{d=await ask('?action=snow&round='+round)}catch(e){busy=false;note='雪を降らせられませんでした。もう一度押してください';status();return}}
+  else if(API)note='試し歩き・保存されません';
+  newSnow(()=>{unknown=false;round=d.round;count=d.count;trials=0;setPoem()});
+};
+$('try').onclick=()=>{if(busy)return;trials+=5;draw();status()};
+$('try').hidden=!new URLSearchParams(location.search).has('test');
+// 共有：スマートフォンなどは端末の共有画面、それ以外は選択肢を出す
+const SHARE_TEXT='雪原に書かれた短歌。人が通るほど足あとで読めなくなります。';
+const pageUrl=location.origin+location.pathname,enc=encodeURIComponent;
+$('sx').href='https://twitter.com/intent/tweet?text='+enc(SHARE_TEXT)+'&url='+enc(pageUrl);
+$('sl').href='https://social-plugins.line.me/lineit/share?url='+enc(pageUrl);
+$('sf').href='https://www.facebook.com/sharer/sharer.php?u='+enc(pageUrl);
+$('url').value=pageUrl;
+$('share').onclick=async()=>{
+  if(navigator.share){try{await navigator.share({title:document.title,text:SHARE_TEXT,url:pageUrl});return}catch(e){if(e.name==='AbortError')return}}
+  $('sheet').hidden=false;$('sx').focus();
+};
+$('close').onclick=()=>{$('sheet').hidden=true;$('share').focus()};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('sheet').hidden=true});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(pageUrl);$('copy').textContent='コピーしました'}catch(e){$('url').select();$('copy').textContent='下のURLを選んでコピーしてください'}};
+let timer;addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(build,200)});
+(async()=>{
+  const font=document.fonts.load('600 54px "Klee One"',POEMS.join('')).catch(()=>{});
+  let d={round:0,count:1};
+  if(API)try{d=await ask('?action=visit')}catch(e){unknown=true;note='数えられませんでした'}
+  await Promise.race([font,new Promise(r=>setTimeout(r,4000))]);
+  round=d.round;count=d.count;busy=false;build();
+})();
+</script>
+</body>
+</html>
