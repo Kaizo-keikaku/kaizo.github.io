@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>雪原の短歌</title>
+  <meta property="og:type" content="website">
+<meta property="og:title" content="雑踏に消える短歌">
+<meta property="og:description" content="榎田ブショネworks.01、”読みの足跡”">
+<meta property="og:url" content="https://kaizo-keikaku.github.io/kaizo.github.io/works/setsugen.html">
+<meta property="og:image" content="https://kaizo-keikaku.github.io/kaizo.github.io/works/setsugen-card.png?v=2">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kaizo-keikaku.github.io/kaizo.github.io/works/setsugen-card.png?v=2">
+<title>雑踏に消える短歌</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&display=swap">
 <style>
 *{box-sizing:border-box}body{margin:0}
@@ -250,7 +257,7 @@ $('snow').onclick=async()=>{
 $('try').onclick=()=>{if(busy)return;trials+=5;draw();status()};
 $('try').hidden=!new URLSearchParams(location.search).has('test');
 // 共有：スマートフォンなどは端末の共有画面、それ以外は選択肢を出す
-const SHARE_TEXT='雪原に書かれた短歌。人が通るほど足あとで読めなくなります。';
+const SHARE_TEXT='雑踏に消える短歌　榎田ブショネworks.01、”読みの足跡” サイトに人が来るたびに読めなくなる短歌です。';
 const pageUrl=location.origin+location.pathname,enc=encodeURIComponent;
 $('sx').href='https://twitter.com/intent/tweet?text='+enc(SHARE_TEXT)+'&url='+enc(pageUrl);
 $('sl').href='https://social-plugins.line.me/lineit/share?url='+enc(pageUrl);
