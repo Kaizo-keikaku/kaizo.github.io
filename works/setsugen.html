@@ -271,6 +271,7 @@ function snowfall(g,t,storm){
 // 準備ができたら、進む先にある短歌の雪原へ近づき、その道を通り過ぎる。
 const STEP=34;
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
+let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
 function pushFoot(x,y,a,cx,cy){trail.push({x,y,a,cx,cy,n:nStep++});if(trail.length>70)trail.shift();camTo={x,y}}
 function freeStep(){
   heading+=(Math.random()-.5)*.14;
@@ -315,10 +316,10 @@ function advance(){
   if(mode==='field'){
     const i=plan.i++;
     // 立ち止まって短歌を読む：残りの足跡はまとめて付けず、ここで歩行を止める
-    if(i>plan.iEnd){mode='return';camTo={x:O.x,y:O.y};return}
-    const p=plan.P[i];stamp(p);camTo={x:O.x+p[0],y:O.y+p[1]};
+    if(i>plan.iEnd){if(lastP){stopX=O.x+lastP[0];stopY=O.y+lastP[1];stopA=lastP[2]}mode='return';camTo={x:O.x,y:O.y};return}
+    const p=plan.P[i];stamp(p);camTo={x:O.x+p[0],y:O.y+p[1]};lastP=p;
     // 短歌の中心にある程度近づいたら、そこで合流して中心へ戻る。画面の外まで通り過ぎない
-    if(i>=plan.iM&&Math.hypot(p[0],p[1])<120){mode='return';camTo={x:O.x,y:O.y};return}
+    if(i>=plan.iM&&Math.hypot(p[0],p[1])<120){stopX=O.x+p[0];stopY=O.y+p[1];stopA=p[2];mode='return';camTo={x:O.x,y:O.y};return}
   }
 }
 function loadFrame(dt){
@@ -353,9 +354,9 @@ function showArrow(){
   const a=$('arrow');
   if(phase!=='idle'||busy||walking){a.hidden=true;return}
   a.hidden=false;
-  const dx=Math.cos(heading),dy=Math.sin(heading);
+  const ang=stopA||heading,dx=Math.cos(ang),dy=Math.sin(ang);
   a.style.left=(50+dx*38)+'%';a.style.top=(50+dy*38)+'%';
-  a.style.transform=`translate(-50%,-50%) rotate(${heading}rad)`;
+  a.style.transform=`translate(-50%,-50%) rotate(${ang}rad)`;
 }
 let storming=null,last=0,clock=0;
 function frame(now){
@@ -404,9 +405,11 @@ $('arrow').onclick=async()=>{
   if(API){try{d=await ask('?action=walk&poem='+next)}catch(e){busy=false;walking=false;note='次の歌へ進めませんでした。もう一度矢印を押してください';status();showArrow();return}}
   round=d.round;count=d.count;total=d.total;trials=0;unknown=false;
   mine=Math.min(count,1000)-1;
-  // いま立っている場所から、向いていた方向へ歩き出す
-  phase='load';trail=[];nStep=0;mode='free';plan=null;
-  trail.push({x:O.x,y:O.y,a:heading,cx:O.x,cy:O.y,n:nStep++});camTo={x:O.x,y:O.y};cam={...camTo};
+  // 先ほど止まった位置から、その足跡の向かう方向へまた歩き出す
+  phase='load';trail=[];nStep=0;mode='free';plan=null;lastP=null;
+  heading=stopA||heading;
+  const sx=stopX||O.x,sy=stopY||O.y;
+  trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});camTo={x:sx,y:sy};
   while(trail.length<4)freeStep();
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
   plan=planApproach();O=plan.O;build();mode='free';status();
