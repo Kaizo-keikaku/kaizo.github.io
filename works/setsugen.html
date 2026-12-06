@@ -257,14 +257,17 @@ const still=false;
 // 雪の粒（ふちの柔らかさ違いを先に作っておく）
 const SPRITES=[.15,.45,.75].map(core=>{const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d'),l=g.createRadialGradient(24,24,0,24,24,24);l.addColorStop(0,'#eef3ff');l.addColorStop(core,'rgba(238,243,255,.85)');l.addColorStop(1,'rgba(238,243,255,0)');g.fillStyle=l;g.fillRect(0,0,48,48);return e});
 const flakes=Array.from({length:1200},()=>({x:Math.random(),y:Math.random(),z:Math.random(),p:Math.random()*7}));
+let snowOX=0,snowOY=0; // 歩いた分だけ雪が後ろへ流れた量。目の近くの雪ほど速く流れる
 // 真上から見下ろす雪：目の近くでは大きくぼんやり、雪原へ遠ざかるほど小さく中央寄りになる
 function snowfall(g,t,storm){
   const w=fx.width,h=fx.height,usual=Math.min(260,W*H/1400|0),heavy=Math.min(1200,W*H/320|0),n=usual+(heavy-usual)*storm|0;
   for(let i=0;i<n;i++){
     const f=flakes[i],life=(f.y+t*(.09+f.z*.07))%1,depth=.18+.82*life; // 0.18=目の前, 1=雪面
     const gx=f.x-.5+Math.sin(t*(.5+f.z)+f.p)*.012+(life-.5)*.035,gy=((f.p*13.37)%1)-.5+Math.cos(t*(.4+f.z)+f.p)*.012;
-    const x=w/2+gx*w*1.15/depth,y=h/2+gy*h*1.15/depth,rad=(.7+f.z*1.1)*dpr/depth*1.5;
-    if(x<-rad||y<-rad||x>w+rad||y>h+rad)continue;
+    const rad=(.7+f.z*1.1)*dpr/depth*1.5,par=2-depth; // 歩いているとき雪は後ろへ流れる。雪面に近いほど地面と同じ速さ、目の前ほど速く
+    let x=w/2+gx*w*1.15/depth+snowOX*par,y=h/2+gy*h*1.15/depth+snowOY*par;
+    const W2=w+rad*2,H2=h+rad*2;
+    x=((x+rad)%W2+W2)%W2-rad;y=((y+rad)%H2+H2)%H2-rad;
     g.globalAlpha=Math.min(1,life/.08)*Math.min(1,(1-life)/.1)*(.3+.6*Math.min(1,depth*1.3));
     g.drawImage(SPRITES[depth<.35?0:depth<.65?1:2],x-rad,y-rad,rad*2,rad*2);
   }
@@ -423,7 +426,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(!pat||now-last<30)return;
   const dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt*(still?.6:1); // still=false のため、通常速度で雪を降らせる
-  if(phase!=='idle'){loadFrame(dt);return}
+  if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowOX-=(cam.x-px)*k;snowOY-=(cam.y-py)*k;return}
   const g=fx.getContext('2d'),w=fx.width,h=fx.height;
   let storm=0;
   if(!storming)g.drawImage(lit,0,0,w,h);
