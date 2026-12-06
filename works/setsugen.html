@@ -170,12 +170,15 @@ const SKY=[[0,NIGHT,1],[4,[40,54,94],1],[6,[116,118,168],.85],[7.5,[248,190,182]
 function sky(t){let i=1;while(i<SKY.length-1&&t>SKY[i][0])i++;const[a,p,m]=SKY[i-1],[b,q,n]=SKY[i],k=Math.min(1,Math.max(0,(t-a)/(b-a)));return[p.map((v,j)=>v+(q[j]-v)*k|0),m+(n-m)*k]}
 const lightmap=document.createElement('canvas');
 // 空の色を掛け、暗いときは街灯を点ける
-function illuminate(g,col,on=1,ox=0,oy=0,pool=0){
+function illuminate(g,col,on=1,ox=0,oy=0,pool=0,extra=null){
   const w=fx.width,h=fx.height,k=S*dpr,fl=x=>flip?-x:x;
   lightmap.width=w;lightmap.height=h;const m=lightmap.getContext('2d');m.fillStyle=`rgb(${col})`;m.fillRect(0,0,w,h);
   m.globalCompositeOperation='lighter';
   if(on>0)for(const[x,y]of LAMPS){const px=w/2+ox+fl(x)*k,py=h/2+oy+y*k,l=m.createRadialGradient(px,py,0,px,py,680*k);
     l.addColorStop(0,`rgba(170,128,76,${on})`);l.addColorStop(.35,`rgba(125,95,60,${on})`);l.addColorStop(.7,`rgba(68,53,38,${on})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}
+  // 歩き出す前の雪原の街灯。離れるにつれて暗くなり、近づく先の街灯と入れ替わる
+  if(extra)for(const e of extra){if(e.on<=0)continue;for(const[x,y]of LAMPS){const px=w/2+e.ox+(e.flip?-x:x)*k,py=h/2+e.oy+y*k,l=m.createRadialGradient(px,py,0,px,py,680*k);
+    l.addColorStop(0,`rgba(170,128,76,${e.on})`);l.addColorStop(.35,`rgba(125,95,60,${e.on})`);l.addColorStop(.7,`rgba(68,53,38,${e.on})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}}
   if(on>0){const cx=w/2+ox-fl(70)*k,cy=h/2+oy,l=m.createRadialGradient(cx,cy,0,cx,cy,430*k);l.addColorStop(0,`rgba(62,56,46,${on})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}
   // 読み込み中：歩く人のまわりだけ、ほのかに明るい
   if(pool>0){const l=m.createRadialGradient(w/2,h/2,0,w/2,h/2,420*k);l.addColorStop(0,`rgba(70,64,54,${pool})`);l.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=l;m.fillRect(0,0,w,h)}
@@ -183,6 +186,8 @@ function illuminate(g,col,on=1,ox=0,oy=0,pool=0){
   g.globalCompositeOperation='screen';
   if(on>0)for(const[x,y]of LAMPS){const px=w/2+ox+fl(x)*k,py=h/2+oy+y*k,l=g.createRadialGradient(px,py,0,px,py,62*k);
     l.addColorStop(0,`rgba(255,246,215,${on})`);l.addColorStop(.28,`rgba(255,212,135,${on*.85})`);l.addColorStop(1,'rgba(255,190,100,0)');g.fillStyle=l;g.fillRect(px-62*k,py-62*k,124*k,124*k)}
+  if(extra)for(const e of extra){if(e.on<=0)continue;for(const[x,y]of LAMPS){const px=w/2+e.ox+(e.flip?-x:x)*k,py=h/2+e.oy+y*k,l=g.createRadialGradient(px,py,0,px,py,62*k);
+    l.addColorStop(0,`rgba(255,246,215,${e.on})`);l.addColorStop(.28,`rgba(255,212,135,${e.on*.85})`);l.addColorStop(1,'rgba(255,190,100,0)');g.fillStyle=l;g.fillRect(px-62*k,py-62*k,124*k,124*k)}}
   g.globalCompositeOperation='source-over';
 }
 // lit: 街灯に照らされた今の雪原。毎コマこの上に雪を降らせる
@@ -341,9 +346,12 @@ function loadFrame(dt){
     const cx0=w/2+(O.x-cam.x)*k,cy0=h/2+(O.y-cam.y)*k,dist=Math.hypot(cam.x-O.x,cam.y-O.y);
     on=1-ease(plan.e*.5,plan.e+plan.mgW,dist);
     // 歩き出す前の雪原（短歌・足跡・街灯・植樹帯）を、その場所に残したまま描く。次の歌の雪原はその上に描く
-    if(prev){const cxp=w/2+(prev.O.x-cam.x)*k,cyp=h/2+(prev.O.y-cam.y)*k;g.drawImage(prev.field,cxp-BW/2,cyp-BH/2);g.drawImage(prev.top,cxp-c.width/2,cyp-c.height/2);g.drawImage(prev.scene,cxp-BW/2,cyp-BH/2)}
+    let extra=null;
+    if(prev){const cxp=w/2+(prev.O.x-cam.x)*k,cyp=h/2+(prev.O.y-cam.y)*k;g.drawImage(prev.field,cxp-BW/2,cyp-BH/2);g.drawImage(prev.top,cxp-c.width/2,cyp-c.height/2);g.drawImage(prev.scene,cxp-BW/2,cyp-BH/2);
+      // 前の街灯の光も残す。離れるにつれて暗くなり、先の街灯の光と入れ替わる
+      extra=[{ox:cxp-w/2,oy:cyp-h/2,on:1-ease(plan.e*.5,plan.e+plan.mgW,Math.hypot(cam.x-prev.O.x,cam.y-prev.O.y)),flip:prev.flip}]}
     g.drawImage(layers.field,cx0-BW/2,cy0-BH/2);g.drawImage(layers.top,cx0-c.width/2,cy0-c.height/2);g.drawImage(scene,cx0-BW/2,cy0-BH/2);
-    illuminate(g,NIGHT,on,cx0-w/2,cy0-h/2,1-on);
+    illuminate(g,NIGHT,on,cx0-w/2,cy0-h/2,1-on,extra);
     if(mode==='return'&&dist<30)finishWalk(); // 中心にほぼ合わさったら、ゆっくり戻るのを待たずに合流する
   }else illuminate(g,NIGHT,0,0,0,1);
   snowfall(g,clock,0);
@@ -417,7 +425,7 @@ $('arrow').onclick=async()=>{
   while(trail.length<4)freeStep();
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
   // いまの雪原を残しておく。新しい歌の雪原を作ると古い方は描き直されるので、その前に取っておく
-  prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y}}:null;
+  prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
   plan=planApproach();O=plan.O;build();mode='free';status();
 };
 $('try').onclick=()=>{if(busy)return;trials+=5;draw();status()};
