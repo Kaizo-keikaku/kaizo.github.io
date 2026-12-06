@@ -272,6 +272,7 @@ function snowfall(g,t,storm){
 const STEP=34;
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
 let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
+let prev=null; // いま立っている短歌の雪原（短歌・足跡・街灯・植樹帯）。次の歌へ歩く間は、そのまま残して一緒に動かす
 function pushFoot(x,y,a,cx,cy){trail.push({x,y,a,cx,cy,n:nStep++});if(trail.length>70)trail.shift();camTo={x,y}}
 function freeStep(){
   heading+=(Math.random()-.5)*.14;
@@ -339,6 +340,8 @@ function loadFrame(dt){
   if(plan){
     const cx0=w/2+(O.x-cam.x)*k,cy0=h/2+(O.y-cam.y)*k,dist=Math.hypot(cam.x-O.x,cam.y-O.y);
     on=1-ease(plan.e*.5,plan.e+plan.mgW,dist);
+    // 歩き出す前の雪原（短歌・足跡・街灯・植樹帯）を、その場所に残したまま描く。次の歌の雪原はその上に描く
+    if(prev){const cxp=w/2+(prev.O.x-cam.x)*k,cyp=h/2+(prev.O.y-cam.y)*k;g.drawImage(prev.field,cxp-BW/2,cyp-BH/2);g.drawImage(prev.top,cxp-c.width/2,cyp-c.height/2);g.drawImage(prev.scene,cxp-BW/2,cyp-BH/2)}
     g.drawImage(layers.field,cx0-BW/2,cy0-BH/2);g.drawImage(layers.top,cx0-c.width/2,cy0-c.height/2);g.drawImage(scene,cx0-BW/2,cy0-BH/2);
     illuminate(g,NIGHT,on,cx0-w/2,cy0-h/2,1-on);
     if(mode==='return'&&dist<30)finishWalk(); // 中心にほぼ合わさったら、ゆっくり戻るのを待たずに合流する
@@ -347,6 +350,7 @@ function loadFrame(dt){
 }
 function finishWalk(){
   mode='done';plan=null;trail=[];phase='idle';walking=false;busy=false;compose();status();showArrow();
+  prev=null; // 着いたとき、前の雪原は画面の外へ出ている
   if(pendingResize){pendingResize=false;resizeAll()}
 }
 // 立ち止まって短歌を読んでいるとき、足跡の向かう方向の画面端に矢印を出す
@@ -412,6 +416,8 @@ $('arrow').onclick=async()=>{
   trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});camTo={x:sx,y:sy};
   while(trail.length<4)freeStep();
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+  // いまの雪原を残しておく。新しい歌の雪原を作ると古い方は描き直されるので、その前に取っておく
+  prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y}}:null;
   plan=planApproach();O=plan.O;build();mode='free';status();
 };
 $('try').onclick=()=>{if(busy)return;trials+=5;draw();status()};
