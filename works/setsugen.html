@@ -27,7 +27,9 @@ button{white-space:nowrap;font:inherit;color:inherit;background:none;border:1px 
 .bar{flex-wrap:wrap}
 button{background:rgba(233,237,241,.85)}
 #snow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom,0px));font-size:16px;padding:12px 24px}
-#arrow{position:fixed;z-index:2;left:85%;top:50%;transform:translate(-50%,-50%);font-size:28px;line-height:1;padding:10px 14px;border-radius:50%;background:rgba(238,242,246,.92);box-shadow:0 4px 16px rgba(10,20,45,.3)}
+#arrow{position:fixed;z-index:2;left:85%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(233,237,241,.85);border:1px solid #b7c0ca}
+#arrow span{display:block;width:12px;height:12px;border-top:1.5px solid #6d7a88;border-right:1.5px solid #6d7a88;transform:rotate(45deg)}
+#arrow:hover{background:rgba(255,255,255,.95)}
 .acts{display:flex;gap:8px;margin-left:auto}
 #sheet{position:fixed;z-index:2;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(300px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px;padding:16px;background:#eef2f6;color:#3f4b58;box-shadow:0 8px 32px rgba(10,20,45,.4);font-size:14px}
 #sheet p{margin:0}
@@ -39,7 +41,7 @@ button{background:rgba(233,237,241,.85)}
 <canvas id="c" role="img"></canvas>
 <canvas id="fx" aria-hidden="true"></canvas>
 <button id="snow" hidden>新雪を降らせる</button>
-<button id="arrow" hidden aria-label="次の短歌へ歩く">➔</button>
+<button id="arrow" hidden aria-label="次の短歌へ歩く"><span></span></button>
 <div class="bar"><span id="st" aria-live="polite">雪原をひらいています</span><span class="acts"><button id="try" hidden>試し歩き</button><button id="share">友達を連れてくる</button></span></div>
 <div id="sheet" role="dialog" aria-label="友達を連れてくる" hidden>
 <p>この雪原を友達に知らせる</p>
@@ -413,13 +415,19 @@ async function preloadNext(){
   }finally{preloading=false}
 }
 // 立ち止まって短歌を読んでいるとき、次の短歌のある方向の画面端に矢印を出す
+// 短歌に被らないよう、短歌の外側に置く。短歌の大きさから、矢印を置く位置を決める
 function showArrow(){
   const a=$('arrow');
   if(phase!=='idle'||busy||walking){a.hidden=true;return}
   a.hidden=false;
   const ang=nextPre?nextPre.arrowAngle:(stopA||heading),dx=Math.cos(ang),dy=Math.sin(ang);
-  a.style.left=(50+dx*38)+'%';a.style.top=(50+dy*38)+'%';
-  a.style.transform=`translate(-50%,-50%) rotate(${ang}rad)`;
+  const chars=layout(),hw=(Math.max(...chars.map(o=>Math.abs(o.x)))+90)*S,hh=(Math.max(...chars.map(o=>Math.abs(o.y)))+90)*S;
+  const toBox=Math.min(dx?hw/Math.abs(dx):1e9,dy?hh/Math.abs(dy):1e9); // 中心から短歌の縁までの距離
+  const toEdge=Math.min(dx?(W/2-28)/Math.abs(dx):1e9,dy?(H/2-28)/Math.abs(dy):1e9); // 中心から画面の縁までの距離
+  const r=Math.min(toBox+36,toEdge);
+  a.style.left=(50+dx*r/W*100)+'%';a.style.top=(50+dy*r/H*100)+'%';
+  a.style.transform='translate(-50%,-50%)';
+  a.querySelector('span').style.transform=`rotate(${45+ang*180/Math.PI}deg)`;
 }
 let storming=null,last=0,clock=0;
 function frame(now){
