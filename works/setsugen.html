@@ -42,7 +42,7 @@ button{background:rgba(233,237,241,.85)}
 <canvas id="fx" aria-hidden="true"></canvas>
 <button id="snow" hidden>新雪を降らせる</button>
 <button id="arrow" hidden aria-label="次の短歌へ歩く"><span></span></button>
-<div class="bar"><span id="st" aria-live="polite">雪原をひらいています</span><span class="acts"><button id="try" hidden>試し歩き</button><button id="share">友達を連れてくる</button></span></div>
+<div class="bar"><span id="st" aria-live="polite">雪原を歩いています</span><span class="acts"><button id="try" hidden>試し歩き</button><button id="share">友達を連れてくる</button></span></div>
 <div id="sheet" role="dialog" aria-label="友達を連れてくる" hidden>
 <p>この雪原を友達に知らせる</p>
 <a id="sx" target="_blank" rel="noopener">Xで送る</a><a id="sl" target="_blank" rel="noopener">LINEで送る</a><a id="sf" target="_blank" rel="noopener">Facebookで送る</a>
@@ -286,7 +286,7 @@ function status(){
   const rate=readRate(count+trials);
   c.setAttribute('aria-label',rate<LIMIT?'足あとに埋もれた雪原':'雪原に書かれた短歌：'+LINES.join(' '));
   const num=v=>unknown||v===null?'—':v;
-  st.textContent=phase!=='idle'?'雪原をひらいています':'この歌を通った人数　'+num(count+trials)+'人\nいまの歌　'+num(round+1)+'首目'+(note?'\n（'+note+'）':'');
+  st.textContent=phase!=='idle'?'雪原を歩いています':'この歌を通った人数　'+num(count+trials)+'人\nいまの歌　'+num(round+1)+'首目'+(note?'\n（'+note+'）':'');
   $('snow').hidden=busy||walking||rate>=LIMIT;
 }
 // 短歌の絵は、歌と画面の大きさが同じなら作り直さない
