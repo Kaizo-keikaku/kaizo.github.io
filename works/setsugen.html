@@ -249,7 +249,7 @@ function status(){
 }
 function setPoem(){LINES=POEMS[round%POEMS.length].split('/');poem=press()}
 function build(){buildGround();buildScene();setPoem();draw();status()}
-function resizeAll(){sizeCanvases();build()}
+function resizeAll(){sizeCanvases();build();nextPre=null;preloadNext()}
 const ease=(a,b,t)=>{const k=Math.min(1,Math.max(0,(t-a)/(b-a)));return k*k*(3-2*k)};
 // 「動きを減らす」設定でもアニメーションを動かすため、設定を意図的に無視する。
 // この作品では歩行・夜明け・降雪のアニメーション自体が表現の中心のため。
@@ -278,6 +278,7 @@ const STEP=34;
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
 let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
 let prev=null; // いま立っている短歌の雪原（短歌・足跡・街灯・植樹帯）。次の歌へ歩く間は、そのまま残して一緒に動かす
+let nextPre=null,preloading=false; // 常に一個次を先読みしておく。矢印を押したときは描き直さず、歩き出すだけ
 function pushFoot(x,y,a,cx,cy){trail.push({x,y,a,cx,cy,n:nStep++});if(trail.length>70)trail.shift();camTo={x,y}}
 function freeStep(){
   heading+=(Math.random()-.5)*.14;
@@ -286,13 +287,13 @@ function freeStep(){
 }
 // 進む先に短歌の雪原を置き、そこへ曲がりながら近づく道を決める。
 // 雪原の植樹帯は道路の端なので、足あとが帯から出ないよう、近づく側と反対に帯を置く（左右反転）
-function planApproach(){
+function planApproach(phiOff){
   const k=S*dpr,wv=W/2/S,hv=H/2/S,mgW=MG/k,Tw=TP/k,last=trail[trail.length-1],P0={x:last.cx,y:last.cy},th=heading;
   const wrap=a=>((a+Math.PI*3)%(Math.PI*2))-Math.PI,recent=trail.slice(-26);let best=null;
   for(const f of[false,true]){
     flip=f;const P=steps(mine);let iM=P.findIndex(onScreen);if(iM<0)iM=0;
     const at=i=>P[Math.min(P.length-1,Math.max(0,i))],a0=at(iM),a2=at(iM+2),aM=Math.atan2(a2[1]-a0[1],a2[0]-a0[0]);
-    const phi=th+wrap(aM-th)/2,e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv,D=e+mgW+80; // 短歌の路面までの距離を短くし、歩く時間を短くする（速度は変えない）
+    const phi=th+wrap(aM-th)/2+(phiOff||0),e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv,D=e+mgW+80; // 短歌の路面までの距離を短くし、歩く時間を短くする（速度は変えない）
     // 雪の地面の継ぎ目に合わせて、雪原の位置を丸める
     const ox=Math.round((P0.x+Math.cos(phi)*D-a0[0])/Tw)*Tw,oy=Math.round((P0.y+Math.sin(phi)*D-a0[1])/Tw)*Tw,M={x:ox+a0[0],y:oy+a0[1]};
     const kk=Math.hypot(M.x-P0.x,M.y-P0.y)*.42;
@@ -360,6 +361,39 @@ function finishWalk(){
   mode='done';plan=null;trail=[];phase='idle';walking=false;busy=false;compose();status();showArrow();
   prev=null; // 着いたとき、前の雪原は画面の外へ出ている
   if(pendingResize){pendingResize=false;resizeAll()}
+  preloadNext(); // 止まったら、次を先読みしておく
+}
+// 次の短歌を先読みする。矢印を押したときに描き直さないための準備で、数えたり記録したりはしない
+async function preloadNext(){
+  if(preloading||phase!=='idle'||nextPre||!API)return;
+  preloading=true;
+  try{
+    const next=(round+1)%POEMS.length;
+    let d;
+    try{d=await ask('?action=peek&poem='+next)}catch(e){return}
+    const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,count,mine,heading};
+    round=next;count=d.count;total=d.total;mine=Math.min(count,1000)-1;
+    heading=stopA||heading;
+    const sx=stopX||save.O.x,sy=stopY||save.O.y;
+    trail=[];nStep=0;mode='free';plan=null;
+    trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});
+    while(trail.length<4)freeStep();
+    await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+    // 植樹帯を横切らない置き方を探す。道と帯の間の距離(clear)が十分あるものを使う
+    let chosen=null;
+    for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1]){
+      const p=planApproach(off);
+      if(!chosen||p.clear>chosen.clear)chosen=p;
+      if(p.clear>30)break;
+    }
+    if(!chosen)return;
+    plan=chosen;O=plan.O;flip=plan.flip;
+    build();
+    nextPre={round:next,count:d.count,total:d.total,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,mine,poem,LINES:[...LINES],trail0:trail.map(t=>({...t}))};
+    flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;count=save.count;mine=save.mine;heading=save.heading;
+    trail=[];nStep=0;mode='done';plan=null;
+    compose();status();
+  }finally{preloading=false}
 }
 // 立ち止まって短歌を読んでいるとき、足跡の向かう方向の画面端に矢印を出す
 function showArrow(){
@@ -412,19 +446,36 @@ $('snow').onclick=async()=>{
 $('arrow').onclick=async()=>{
   if(busy||phase!=='idle')return;
   busy=true;walking=true;$('arrow').hidden=true;$('snow').hidden=true;note='';
+  // 先読みが終わるのを少し待つ。読み込み中は、歩き出す前に準備が整う
+  for(let i=0;i<50&&preloading;i++)await new Promise(r=>setTimeout(r,100));
   const next=(round+1)%POEMS.length;
   let d={round:next,count:1,total};
   if(API){try{d=await ask('?action=walk&poem='+next)}catch(e){busy=false;walking=false;note='次の歌へ進めませんでした。もう一度矢印を押してください';status();showArrow();return}}
   round=d.round;count=d.count;total=d.total;trials=0;unknown=false;
   mine=Math.min(count,1000)-1;
-  // 先ほど止まった位置から、その足跡の向かう方向へまた歩き出す
+  // 先読みしてある次の歌へ歩く。描き直さないので、街灯や植樹帯や足跡はそのまま残る
+  if(nextPre&&nextPre.round===next){
+    const np=nextPre;nextPre=null;
+    // 先読みのあとに誰か来ていたら、その人の分だけ足跡を足す
+    if(d.count!==np.count){
+      const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,count,mine};
+      O=np.O;layers=np.layers;scene=np.scene;flip=np.flip;round=np.round;count=d.count;mine=Math.min(count,1000)-1;poem=np.poem;LINES=np.LINES;plan=np.plan;
+      draw();np.layers=layers;np.plan=plan;
+      flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;count=save.count;mine=save.mine;
+    }
+    prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
+    O=np.O;layers=np.layers;scene=np.scene;flip=np.flip;plan=np.plan;round=np.round;count=d.count;total=d.total;mine=Math.min(count,1000)-1;
+    phase='load';trail=np.trail0.map(t=>({...t}));nStep=trail.length;mode='curve';lastP=null;
+    camTo={x:trail[trail.length-1].x,y:trail[trail.length-1].y};
+    status();return;
+  }
+  // 先読みがなかったときは、いままで通りその場で準備して歩く
   phase='load';trail=[];nStep=0;mode='free';plan=null;lastP=null;
   heading=stopA||heading;
   const sx=stopX||O.x,sy=stopY||O.y;
   trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});camTo={x:sx,y:sy};
   while(trail.length<4)freeStep();
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-  // いまの雪原を残しておく。新しい歌の雪原を作ると古い方は描き直されるので、その前に取っておく
   prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
   plan=planApproach();O=plan.O;build();mode='free';status();
 };
@@ -453,7 +504,7 @@ let timer;addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()
   await Promise.race([font,new Promise(r=>setTimeout(r,4000))]);
   round=d.round;count=d.count;total=unknown?null:d.total;
   mine=Math.min(count,1000)-1;
-  if(still||mine<0){flip=false;phase='idle';walking=false;busy=false;build();showArrow();return}
+  if(still||mine<0){flip=false;phase='idle';walking=false;busy=false;build();showArrow();preloadNext();return}
   while(trail.length<4)await new Promise(r=>setTimeout(r,100));
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); // 歩く表示を一度描いてから、重い準備をする
   plan=planApproach();O=plan.O;build();mode='free';
