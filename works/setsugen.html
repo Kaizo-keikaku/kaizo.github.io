@@ -97,7 +97,7 @@ function makeTile(){
   pat=g.createPattern(t,'repeat');
 }
 function sizeCanvases(){
-  dpr=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=fx.width=W*dpr;c.height=fx.height=H*dpr;S=Math.min(W/600,H/900);
+  dpr=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=fx.width=W*dpr;c.height=fx.height=H*dpr;S=Math.min(W/500,H/750); // 短歌と街灯の路面を少し大きく（近く）見せる
   MG=Math.round(Math.max(c.width,c.height)*.3);while(MG>40&&(c.width+2*MG)*(c.height+2*MG)>14e6)MG=Math.floor(MG*.85);
   BW=c.width+2*MG;BH=c.height+2*MG;makeTile();
   // 外へ向かって薄くなる縁取り
@@ -283,7 +283,7 @@ function planApproach(){
   for(const f of[false,true]){
     flip=f;const P=steps(mine);let iM=P.findIndex(onScreen);if(iM<0)iM=0;
     const at=i=>P[Math.min(P.length-1,Math.max(0,i))],a0=at(iM),a2=at(iM+2),aM=Math.atan2(a2[1]-a0[1],a2[0]-a0[0]);
-    const phi=th+wrap(aM-th)/2,e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv,D=e+mgW+260;
+    const phi=th+wrap(aM-th)/2,e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv,D=e+mgW+80; // 短歌の路面を画面のすぐ外側に置き、遠くに置かない
     // 雪の地面の継ぎ目に合わせて、雪原の位置を丸める
     const ox=Math.round((P0.x+Math.cos(phi)*D-a0[0])/Tw)*Tw,oy=Math.round((P0.y+Math.sin(phi)*D-a0[1])/Tw)*Tw,M={x:ox+a0[0],y:oy+a0[1]};
     const kk=Math.hypot(M.x-P0.x,M.y-P0.y)*.42;
@@ -304,7 +304,8 @@ function planApproach(){
   // 短歌にいちばん近づく足あと。そこを少し過ぎたら、あとはまとめて残す
   let ic=best.iM,dm=1e9;best.P.forEach((p,i)=>{if(i>=best.iM&&onScreen(p)){const d=Math.hypot(p[0],p[1]);if(d<dm){dm=d;ic=i}}});
   let lastOn=best.iM;best.P.forEach((p,i)=>{if(onScreen(p))lastOn=i});
-  best.i=best.iM;best.iEnd=Math.min(lastOn,ic+10);best.j=0;return best;
+  // 短歌の中心にいちばん近づいたところで合流する。通り過ぎて画面の外へ出てから中心へ戻らないようにする
+  best.i=best.iM;best.iEnd=Math.min(lastOn,ic+2);best.j=0;return best;
 }
 function advance(){
   if(mode==='free'){if(plan){mode='curve'}else{freeStep();return}}
@@ -313,6 +314,8 @@ function advance(){
     const i=plan.i++;
     if(i>plan.iEnd){for(let q=Math.max(i,0);q<plan.P.length;q++)stamp(plan.P[q]);mode='return';camTo={x:O.x,y:O.y};return}
     const p=plan.P[i];stamp(p);camTo={x:O.x+p[0],y:O.y+p[1]};
+    // 短歌の中心にある程度近づいたら、そこで合流して中心へ戻る。画面の外まで通り過ぎない
+    if(i>=plan.iM&&Math.hypot(p[0],p[1])<120){for(let q=i+1;q<plan.P.length;q++)stamp(plan.P[q]);mode='return';camTo={x:O.x,y:O.y};return}
   }
 }
 function loadFrame(dt){
@@ -334,7 +337,7 @@ function loadFrame(dt){
     on=1-ease(plan.e*.5,plan.e+plan.mgW,dist);
     g.drawImage(layers.field,cx0-BW/2,cy0-BH/2);g.drawImage(layers.top,cx0-c.width/2,cy0-c.height/2);g.drawImage(scene,cx0-BW/2,cy0-BH/2);
     illuminate(g,NIGHT,on,cx0-w/2,cy0-h/2,1-on);
-    if(mode==='return'&&dist<.8)finishWalk();
+    if(mode==='return'&&dist<30)finishWalk(); // 中心にほぼ合わさったら、ゆっくり戻るのを待たずに合流する
   }else illuminate(g,NIGHT,0,0,0,1);
   snowfall(g,clock,0);
 }
