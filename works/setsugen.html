@@ -379,28 +379,42 @@ async function preloadNext(){
     trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});
     while(trail.length<4)freeStep();
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-    // 植樹帯を横切らない置き方を探す。道と帯の間の距離(clear)が十分あるものを使う
-    let chosen=null;
-    for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1]){
+    // 次の歌を置く方向を選ぶ。植樹帯がない方向で、来た方向（後ろ）ではない方向
+    // いまの歌の植樹帯：帯は歌の中心から横に236〜293の位置にある
+    const stripLo=save.flip?236:-293,stripHi=save.flip?293:-236;
+    const crossesStrip=pts=>pts.some(p=>{const lx=p.x-save.O.x;return lx>stripLo-20&&lx<stripHi+20});
+    let chosen=null,chosenScore=1e9,chosenDir=0;
+    for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1,1.5,-1.5]){
       const p=planApproach(off);
-      if(!chosen||p.clear>chosen.clear)chosen=p;
-      if(p.clear>30)break;
+      const dir=Math.atan2(p.O.y-save.O.y,p.O.x-save.O.x);
+      const back=Math.abs(((dir-heading+Math.PI*3)%(Math.PI*2))-Math.PI); // 来た方向との角度。180度が真後ろ
+      if(p.clear<=30)continue; // 次の歌の植樹帯を横切る置き方は使わない
+      if(back>1.9)continue; // 後ろ向きは使わない
+      if(crossesStrip([...trail,...p.curve]))continue; // いまの歌の植樹帯を横切る道筋は使わない
+      if(back<chosenScore){chosenScore=back;chosen=p;chosenDir=dir}
+    }
+    if(!chosen){
+      // 条件を満たす置き方がなければ、帯をいちばん横切らないものを選ぶ
+      for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1]){
+        const p=planApproach(off);
+        if(!chosen||p.clear>chosen.clear){chosen=p;chosenDir=Math.atan2(p.O.y-save.O.y,p.O.x-save.O.x)}
+      }
     }
     if(!chosen)return;
     plan=chosen;O=plan.O;flip=plan.flip;
     build();
-    nextPre={round:next,count:d.count,total:d.total,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,mine,poem,LINES:[...LINES],trail0:trail.map(t=>({...t}))};
+    nextPre={round:next,count:d.count,total:d.total,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,mine,poem,LINES:[...LINES],trail0:trail.map(t=>({...t})),arrowAngle:chosenDir};
     flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;count=save.count;mine=save.mine;heading=save.heading;
     trail=[];nStep=0;mode='done';plan=null;
-    compose();status();
+    compose();status();showArrow();
   }finally{preloading=false}
 }
-// 立ち止まって短歌を読んでいるとき、足跡の向かう方向の画面端に矢印を出す
+// 立ち止まって短歌を読んでいるとき、次の短歌のある方向の画面端に矢印を出す
 function showArrow(){
   const a=$('arrow');
   if(phase!=='idle'||busy||walking){a.hidden=true;return}
   a.hidden=false;
-  const ang=stopA||heading,dx=Math.cos(ang),dy=Math.sin(ang);
+  const ang=nextPre?nextPre.arrowAngle:(stopA||heading),dx=Math.cos(ang),dy=Math.sin(ang);
   a.style.left=(50+dx*38)+'%';a.style.top=(50+dy*38)+'%';
   a.style.transform=`translate(-50%,-50%) rotate(${ang}rad)`;
 }
