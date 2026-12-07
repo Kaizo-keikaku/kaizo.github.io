@@ -264,7 +264,7 @@ const XMIN=-345,XMAX=345; // 歩ける範囲の左右端
 function steps(n){
   const r=rng((Math.imul(n+1,2654435761)^Math.imul(round+1,40503))>>>0);
   const tx=-315+r()*630,ty=(r()-.5)*680;let a0=r()*Math.PI*2;
-  const bend=(r()-.5)*.025,L=102,BACK=22,FWD=49; // L: 道の足跡の間隔。歩幅に合わせて広く
+  const bend=(r()-.5)*.025,L=306,BACK=22,FWD=49; // L: 道の足跡の間隔。歩幅に合わせて広く
   const run=(dir,count)=>{const pts=[];let x=tx,y=ty,a=a0+(dir<0?Math.PI:0);
     for(let i=0;i<count;i++){
       a+=bend*dir+(r()-.5)*.12;
@@ -315,7 +315,7 @@ const still=false;
 // ===== 読み込み中の足あと =====
 // 雪と地面だけの世界を、自分の足あとが一歩ずつ増えていく。新しい足あとはいつも画面の中央に来る。
 // 準備ができたら、進む先にある短歌の雪原へ近づき、その道を通り過ぎる。
-const STEP=186; // 歩幅。月面なので大きく、ふわりと跳ぶ
+const STEP=558; // 歩幅。月面なので大きく、ふわりと跳ぶ
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
 let rampN=99; // 歩き出してから何歩目か。最初の数歩はゆっくりで、5歩目で通常の速さになる
 let seedQueue=null; // 歩き出しの数歩。先に決めておき、歩く速さに合わせて1歩ずつ出す
@@ -387,7 +387,7 @@ function loadFrame(dt){
   // 一歩の間隔。歩幅を広げた分、遅くする（進む速さはほぼ同じ）
   if(!still&&!titleOn&&mode!=='return'&&mode!=='done'){stepClock+=dt;
     // 歩き出しはゆっくり始めて、だんだん速くする。5歩目（rampN=4）で通常の間隔になる
-    const base=mode==='free'?1.24:.64,ramp=rampN>=4?1:1+1.2*Math.pow(1-rampN/4,2),every=base*ramp; // 一歩の間隔。月面なのでゆっくり
+    const base=mode==='free'?2.48:1.28,ramp=rampN>=4?1:1+1.2*Math.pow(1-rampN/4,2),every=base*ramp; // 一歩の間隔。月面なのでゆっくり
     if(stepClock>=every){stepClock=0;rampN++;advance()}}
   else if(mode==='return'){const f=1-Math.exp(-dt*2.6);cam.x+=(O.x-cam.x)*f;cam.y+=(O.y-cam.y)*f}
   if(mode!=='return'){const f=1-Math.exp(-dt*9);cam.x+=(camTo.x-cam.x)*f;cam.y+=(camTo.y-cam.y)*f}
