@@ -301,7 +301,7 @@ const still=false;
 // 雪の粒（ふちの柔らかさ違いを先に作っておく）
 const SPRITES=[.15,.45,.75].map(core=>{const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d'),l=g.createRadialGradient(24,24,0,24,24,24);l.addColorStop(0,'#eef3ff');l.addColorStop(core,'rgba(238,243,255,.85)');l.addColorStop(1,'rgba(238,243,255,0)');g.fillStyle=l;g.fillRect(0,0,48,48);return e});
 const flakes=Array.from({length:1200},()=>({x:Math.random(),y:Math.random(),z:Math.random(),p:Math.random()*7}));
-let snowOX=0,snowOY=0; // 歩いた分だけ雪が後ろへ流れた量。すべての雪が同じ速度で流れる
+let snowOX=0,snowOY=0,snowTX=0,snowTY=0; // 歩いた分だけ雪が後ろへ流れた量（TX/TYが目標で、OX/OYがなだらかに追う）。すべての雪が同じ速度で流れる
 // 真上から見下ろす雪：目の近くでは大きくぼんやり、雪原へ遠ざかるほど小さく中央寄りになる
 function snowfall(g,t,storm){
   const w=fx.width,h=fx.height,usual=Math.min(260,W*H/1400|0),heavy=Math.min(1200,W*H/320|0),n=usual+(heavy-usual)*storm|0;
@@ -482,17 +482,16 @@ function showArrow(){
   a.style.transform='translate(-50%,-50%)';
   a.querySelector('span').style.transform=`rotate(${45+ang*180/Math.PI}deg)`;
 }
-let storming=null,last=0,clock=0,snowAcc=0,snowPX=0,snowPY=0;
+let storming=null,last=0,clock=0,snowAcc=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pat)return;
   // 30msの足切りをやめ、画面のリフレッシュに合わせて描く。カクつきが減る
   const dt=Math.min(.1,(now-last)/1000);last=now;
-  // 雪の動き（落ちる時計と、歩行で後ろへ流れる分）だけは、軽量化前の描画間隔（約33ms）で刻む。
-  // 画面のリフレッシュに合わせて毎フレーム進めると、高リフレッシュのスマホでは雪が滑らかに流れすぎて、別の動きに見えてしまうため
-  snowAcc+=dt*(still?.6:1);
-  if(snowAcc>=.033){clock+=snowAcc;snowAcc=0;snowOX+=snowPX;snowOY+=snowPY;snowPX=0;snowPY=0}
-  if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowPX-=(cam.x-px)*k;snowPY-=(cam.y-py)*k;return}
+  // 雪の落ちる時計だけは、軽量化前の描画間隔（約33ms）で刻む。毎フレーム進めると、高リフレッシュのスマホでは滑らかに流れすぎて別の動きに見えるため
+  snowAcc+=dt*(still?.6:1);if(snowAcc>=.033){clock+=snowAcc;snowAcc=0}
+  // 後ろへの流れは歩行に合わせる。ただし一歩ごとにカメラが脈打つと雪まで脈打つので、流れのほうはなだらかに追わせる
+  if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowTX-=(cam.x-px)*k;snowTY-=(cam.y-py)*k;const f=1-Math.exp(-dt*7);snowOX+=(snowTX-snowOX)*f;snowOY+=(snowTY-snowOY)*f;return}
   const g=fx.getContext('2d'),w=fx.width,h=fx.height;
   let storm=0;
   if(!storming)g.drawImage(lit,0,0,w,h);
