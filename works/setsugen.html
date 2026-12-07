@@ -141,7 +141,8 @@ function sole(g,x,y,a,fill,dx,dy,k){g.save();g.translate(x+dx,y+dy);g.rotate(a);
 // 足跡を1枚の絵にしておく。楕円を3つずつ描く代わりに、回転して貼るだけ。見た目は同じ
 const SOLE_W=56,SOLE_H=36,SOLE_S=4;
 const soleSprite=(()=>{const e=document.createElement('canvas');e.width=SOLE_W*SOLE_S;e.height=SOLE_H*SOLE_S;const g=e.getContext('2d');g.translate(e.width/2,e.height/2);g.scale(SOLE_S,SOLE_S);sole(g,0,0,0,'rgba(255,255,255,.85)',2,3,1.12);sole(g,0,0,0,'rgba(112,134,162,.34)',0,0,1);sole(g,0,0,0,'rgba(218,226,234,.75)',1.5,2,.7);return e})();
-function drawSole(g,x,y,a){g.save();g.translate(x,y);g.rotate(a);g.drawImage(soleSprite,-SOLE_W/2,-SOLE_H/2,SOLE_W,SOLE_H);g.restore()}
+const FOOT=1.4; // 足跡の大きさ（従来比）
+function drawSole(g,x,y,a){g.save();g.translate(x,y);g.rotate(a);g.drawImage(soleSprite,-SOLE_W*FOOT/2,-SOLE_H*FOOT/2,SOLE_W*FOOT,SOLE_H*FOOT);g.restore()}
 // 街灯の灯りの位置（歌の中心が原点）
 const LAMPS=[[232,-285],[232,285]];
 let scene;
@@ -227,7 +228,7 @@ function steps(n){
     return pts};
   const line=[...run(-1,BACK).reverse(),[tx,ty],...run(1,FWD)];
   return line.map(([x,y],i)=>{
-    const p=line[Math.max(0,i-1)],q=line[Math.min(line.length-1,i+1)],h=Math.atan2(q[1]-p[1],q[0]-p[0]),s=i%2?11:-11;
+    const p=line[Math.max(0,i-1)],q=line[Math.min(line.length-1,i+1)],h=Math.atan2(q[1]-p[1],q[0]-p[0]),s=i%2?15:-15;
     return [x-Math.sin(h)*s,y+Math.cos(h)*s,h+(r()-.5)*.2]}).map(([x,y,a])=>flip?[-x,y,Math.PI-a]:[x,y,a]);
 }
 // 足あとの道筋は、歌と順番が決まればいつも同じ。計算し直さず、使い回す
@@ -238,7 +239,7 @@ function stepsCached(n){
   if(!v){v=steps(n);if(stepsCache.size>4000)stepsCache.clear();stepsCache.set(key,v)}
   return v;
 }
-const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2);p.globalCompositeOperation='source-over'};
+const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2*FOOT);p.globalCompositeOperation='source-over'};
 // 判読率：一文字ごとに残った面積を調べる。画面の大きさに左右されない座標で計算する
 function readability(people){
   const m=document.createElement('canvas');m.width=300;m.height=450;const g=m.getContext('2d',{willReadFrequently:true});
@@ -321,7 +322,7 @@ function snowfall(g,t,storm){
 // ===== 読み込み中の足あと =====
 // 雪と地面だけの世界を、自分の足あとが一歩ずつ増えていく。新しい足あとはいつも画面の中央に来る。
 // 準備ができたら、進む先にある短歌の雪原へ近づき、その道を通り過ぎる。
-const STEP=34;
+const STEP=48; // 歩幅。足跡を大きくした分、広くする
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
 let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
 let prev=null; // いま立っている短歌の雪原（短歌・足跡・街灯・植樹帯）。次の歌へ歩く間は、そのまま残して一緒に動かす
@@ -329,7 +330,7 @@ let nextPre=null,preloading=false; // 常に一個次を先読みしておく。
 function pushFoot(x,y,a,cx,cy){trail.push({x,y,a,cx,cy,n:nStep++});if(trail.length>70)trail.shift();camTo={x,y}}
 function freeStep(){
   heading+=(Math.random()-.5)*.14;
-  const l=trail[trail.length-1],cx=l?l.cx+Math.cos(heading)*STEP:0,cy=l?l.cy+Math.sin(heading)*STEP:0;footSide=-footSide;const o=footSide*11;
+  const l=trail[trail.length-1],cx=l?l.cx+Math.cos(heading)*STEP:0,cy=l?l.cy+Math.sin(heading)*STEP:0;footSide=-footSide;const o=footSide*15;
   pushFoot(cx-Math.sin(heading)*o,cy+Math.cos(heading)*o,heading+(Math.random()-.5)*.2,cx,cy);
 }
 // 進む先に短歌の雪原を置き、そこへ曲がりながら近づく道を決める。
@@ -350,7 +351,7 @@ function planApproach(phiOff){
     const n=Math.max(4,Math.round(len/STEP)),curve=[];let side=footSide,ti=0;
     for(let j=1;j<n;j++){
       const sLen=j*len/n;while(ti<tab.length-2&&tab[ti+1][0]<sLen)ti++;
-      const p=tab[ti][1],q=tab[Math.min(tab.length-1,ti+2)][1],h=Math.atan2(q[1]-p[1],q[0]-p[0]);side=-side;const o=side*11;
+      const p=tab[ti][1],q=tab[Math.min(tab.length-1,ti+2)][1],h=Math.atan2(q[1]-p[1],q[0]-p[0]);side=-side;const o=side*15;
       curve.push({x:p[0]-Math.sin(h)*o,y:p[1]+Math.cos(h)*o,a:h+(Math.random()-.5)*.2,cx:p[0],cy:p[1]});
     }
     const xs=[...recent,...curve].map(t=>t.x);
@@ -379,7 +380,8 @@ function advance(){
 }
 function loadFrame(dt){
   const g=fx.getContext('2d'),w=fx.width,h=fx.height,k=S*dpr;
-  if(!still&&mode!=='return'&&mode!=='done'){stepClock+=dt;const every=mode==='free'?.32:.12;if(stepClock>=every){stepClock=0;advance()}}
+  // 一歩の間隔。歩幅を広げた分、遅くする（進む速さはほぼ同じ）
+  if(!still&&mode!=='return'&&mode!=='done'){stepClock+=dt;const every=mode==='free'?.45:.17;if(stepClock>=every){stepClock=0;advance()}}
   else if(mode==='return'){const f=1-Math.exp(-dt*2.6);cam.x+=(O.x-cam.x)*f;cam.y+=(O.y-cam.y)*f}
   if(mode!=='return'){const f=1-Math.exp(-dt*9);cam.x+=(camTo.x-cam.x)*f;cam.y+=(camTo.y-cam.y)*f}
   const ox=w/2-cam.x*k,oy=h/2-cam.y*k;
