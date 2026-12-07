@@ -310,6 +310,7 @@ function snowfall(g,t,storm){
 // 準備ができたら、進む先にある短歌の雪原へ近づき、その道を通り過ぎる。
 const STEP=48; // 歩幅
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
+let rampN=99; // 歩き出してから何歩目か。最初の数歩はゆっくりで、5歩目で通常の速さになる
 let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
 let prev=null; // いま立っている短歌の雪原（短歌・足跡・街灯・植樹帯）。次の歌へ歩く間は、そのまま残して一緒に動かす
 let nextPre=null,preloading=false,preFailed=false; // 常に一個次を先読みしておく。矢印を押したときは描き直さず、歩き出すだけ。preFailedは先読みに失敗したときの予備（正確な方向が分からなくても、矢印だけは出す）
@@ -373,7 +374,10 @@ function advance(){
 function loadFrame(dt){
   const g=fx.getContext('2d'),w=fx.width,h=fx.height,k=S*dpr;
   // 一歩の間隔。歩幅を広げた分、遅くする（進む速さはほぼ同じ）
-  if(!still&&!titleOn&&mode!=='return'&&mode!=='done'){stepClock+=dt;const every=mode==='free'?.45:.17;if(stepClock>=every){stepClock=0;advance()}}
+  if(!still&&!titleOn&&mode!=='return'&&mode!=='done'){stepClock+=dt;
+    // 歩き出しはゆっくり始めて、だんだん速くする。5歩目（rampN=4）で通常の間隔になる
+    const base=mode==='free'?.45:.17,ramp=rampN>=4?1:1+1.2*Math.pow(1-rampN/4,2),every=base*ramp;
+    if(stepClock>=every){stepClock=0;rampN++;advance()}}
   else if(mode==='return'){const f=1-Math.exp(-dt*2.6);cam.x+=(O.x-cam.x)*f;cam.y+=(O.y-cam.y)*f}
   if(mode!=='return'){const f=1-Math.exp(-dt*9);cam.x+=(camTo.x-cam.x)*f;cam.y+=(camTo.y-cam.y)*f}
   const ox=w/2-cam.x*k,oy=h/2-cam.y*k;
@@ -557,7 +561,7 @@ requestAnimationFrame(frame);
 // 矢印の印を押すと、雪の中を歩いて次の短歌へ行く。印そのものは雪に残る
 async function goNext(){
   if(busy||phase!=='idle')return;
-  busy=true;walking=true;arrowMark=null;
+  busy=true;walking=true;arrowMark=null;rampN=0;
   // 先読みが終わるのを少し待つ。読み込み中は、歩き出す前に準備が整う
   for(let i=0;i<50&&preloading;i++)await new Promise(r=>setTimeout(r,100));
   const next=(round+1)%POEMS.length;
@@ -591,7 +595,7 @@ c.addEventListener('pointerdown',e=>{
 // タイトル画面をタップすると、足を揃えた足跡の場所から歩き出す（これまでの最初の歩き出しと同じ流れ）
 function startWalk(){
   if(!titleOn||!titleField)return;
-  titleOn=false;
+  titleOn=false;rampN=0;
   trail=[];nStep=0;footSide=1;
   trail.push({x:0,y:150,a:heading,cx:0,cy:150,n:nStep++});camTo={x:0,y:150};
   while(trail.length<4)freeStep();
