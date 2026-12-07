@@ -107,7 +107,12 @@ function buildGround(){
 // 指でなぞって雪を押し固めた溝。縁を崩し、内側の影と縁の光で凹みを出す
 function press(){
   const mask=mk();let g=mask.getContext('2d');world(g);g.font='600 '+(layout(),FS)+'px "Klee One",serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin=g.lineCap='round';g.lineWidth=.6;g.fillStyle=g.strokeStyle='#000';
-  layout().forEach(({ch,x,y})=>{g.fillText(ch,x,y);g.strokeText(ch,x,y)});
+  // 縦書きに合わせて、句読点は右上へずらし、括弧と長音は90°回して描く
+  layout().forEach(({ch,x,y})=>{
+    if(ch==='、'||ch==='。'){const px=x+FS*.62,py=y-FS*.34;g.fillText(ch,px,py);g.strokeText(ch,px,py)}
+    else if('「」『』ー'.includes(ch)){g.save();g.translate(x,y);g.rotate(Math.PI/2);g.fillText(ch,0,0);g.strokeText(ch,0,0);g.restore()}
+    else{g.fillText(ch,x,y);g.strokeText(ch,x,y)}
+  });
   return pressFinish(mask);
 }
 // タイトル画面の横書き。短歌と同じ作り方で雪に刻む
