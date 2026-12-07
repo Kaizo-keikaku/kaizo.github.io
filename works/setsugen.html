@@ -377,6 +377,70 @@ function finishWalk(){
   if(pendingResize){pendingResize=false;resizeAll()}
   preFailed=false;preloadNext(); // 止まったら、次を先読みしておく
 }
+// 植樹帯の矩形（世界座標）。帯は雪原キャンバスの上下いっぱいに描かれる。横切るかの判定は、この形で行う
+function stripRectOf(O,f){
+  const hy=BH/2/(S*dpr); // 帯の上下の端（世界単位）
+  return f?{x0:O.x+236,x1:O.x+293,y0:O.y-hy,y1:O.y+hy}:{x0:O.x-293,x1:O.x-236,y0:O.y-hy,y1:O.y+hy};
+}
+// 足跡の列が植樹帯に触れるか。mgは足跡の大きさの分の余白
+function hitStrip(pts,O,f,mg){
+  const r=stripRectOf(O,f);
+  return pts.some(p=>p.x>r.x0-mg&&p.x<r.x1+mg&&p.y>r.y0-mg&&p.y<r.y1+mg);
+}
+// 出発の数歩を置く。ランダムに歩き出すのではなく、その歌の道筋（帯に近づかないよう作ってある）の続きをたどるので、出発の足跡が帯に入らない
+function seedDeparture(curRound,curFlip,curO,dir){
+  trail=[];nStep=0;mode='free';plan=null;
+  const sx=stopX||curO.x,sy=stopY||curO.y;
+  trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});
+  const svR=round,svF=flip;round=curRound;flip=curFlip;
+  const route=steps(curRound);
+  round=svR;flip=svF;
+  let j=-1,bd=1e18;
+  route.forEach((p,i)=>{const d=(curO.x+p[0]-sx)**2+(curO.y+p[1]-sy)**2;if(d<bd){bd=d;j=i}});
+  for(let i=j+dir;i>=0&&i<route.length&&trail.length<4;i+=dir){const p=route[i];trail.push({x:curO.x+p[0],y:curO.y+p[1],a:p[2],cx:curO.x+p[0],cy:curO.y+p[1],n:nStep++})}
+  while(trail.length<4)freeStep();
+}
+// 次の歌の置き方を選ぶ。いまの歌の植樹帯を横切る道筋は、どの段階でも使わない
+function pickPlan(curO,curFlip,strict){
+  const path=p=>[...trail,...p.curve];
+  const dirOf=p=>Math.atan2(p.O.y-curO.y,p.O.x-curO.x);
+  const backOf=p=>Math.abs(((dirOf(p)-heading+Math.PI*3)%(Math.PI*2))-Math.PI);
+  // 第1候補: 今の帯も次の帯も横切らず、後ろ向きでもないもの。いちばん前向きを選ぶ
+  let best=null,bestScore=1e9;
+  for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1,1.5,-1.5]){
+    const p=planApproach(off);
+    if(hitStrip(path(p),curO,curFlip,28))continue;
+    if(p.clear<=30)continue;
+    const b=backOf(p);
+    if(b>1.9)continue;
+    if(b<bestScore){bestScore=b;best=p}
+  }
+  if(best)return{plan:best,dir:dirOf(best)};
+  // 第2候補: 方向の条件を外し、探す範囲を広げる。今の帯も次の帯も横切らないものの中で、次の帯からいちばん離れるもの
+  let fb=null;
+  for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1,1.5,-1.5,1.9,-1.9,2.3,-2.3,2.7,-2.7]){
+    const p=planApproach(off);
+    if(hitStrip(path(p),curO,curFlip,28))continue;
+    if(p.clear<=30)continue;
+    if(!fb||p.clear>fb.clear)fb=p;
+  }
+  if(fb)return{plan:fb,dir:dirOf(fb)};
+  // 第3候補: 次の帯の条件だけを外す。今の帯は横切らない
+  for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1,1.5,-1.5,1.9,-1.9,2.3,-2.3,2.7,-2.7]){
+    const p=planApproach(off);
+    if(hitStrip(path(p),curO,curFlip,28))continue;
+    if(!fb||p.clear>fb.clear)fb=p;
+  }
+  if(fb)return{plan:fb,dir:dirOf(fb)};
+  if(strict)return null;
+  // 最後の予備: どうしても見つからないときだけ、帯からいちばん離れる置き方
+  let last=null;
+  for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1]){
+    const p=planApproach(off);
+    if(!last||p.clear>last.clear)last=p;
+  }
+  return last?{plan:last,dir:dirOf(last)}:null;
+}
 // 次の短歌を先読みする。矢印を押したときに描き直さないための準備
 async function preloadNext(){
   if(preloading||phase!=='idle'||nextPre)return;
@@ -384,35 +448,20 @@ async function preloadNext(){
   try{
     const next=(round+1)%POEMS.length;
     const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,heading};
-    round=next;
     heading=stopA||heading;
-    const sx=stopX||save.O.x,sy=stopY||save.O.y;
-    trail=[];nStep=0;mode='free';plan=null;
-    trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});
-    while(trail.length<4)freeStep();
+    seedDeparture(save.round,save.flip,save.O,1); // 出発の数歩は、その歌の道筋に沿って置く
+    round=next;
     await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-    // 次の歌を置く方向を選ぶ。植樹帯がない方向で、来た方向（後ろ）ではない方向
-    // いまの歌の植樹帯：帯は歌の中心から横に236〜293の位置にある
-    const stripLo=save.flip?236:-293,stripHi=save.flip?293:-236;
-    const crossesStrip=pts=>pts.some(p=>{const lx=p.x-save.O.x;return lx>stripLo-20&&lx<stripHi+20});
-    let chosen=null,chosenScore=1e9,chosenDir=0;
-    for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1,1.5,-1.5]){
-      const p=planApproach(off);
-      const dir=Math.atan2(p.O.y-save.O.y,p.O.x-save.O.x);
-      const back=Math.abs(((dir-heading+Math.PI*3)%(Math.PI*2))-Math.PI); // 来た方向との角度。180度が真後ろ
-      if(p.clear<=30)continue; // 次の歌の植樹帯を横切る置き方は使わない
-      if(back>1.9)continue; // 後ろ向きは使わない
-      if(crossesStrip([...trail,...p.curve]))continue; // いまの歌の植樹帯を横切る道筋は使わない
-      if(back<chosenScore){chosenScore=back;chosen=p;chosenDir=dir}
+    // 次の歌を置く方向を選ぶ。いまの歌の植樹帯も次の歌の植樹帯も横切らない置き方だけを使う
+    let picked=pickPlan(save.O,save.flip,true);
+    if(!picked){
+      // 道筋の向きのままでは帯を避けきれないときは、来た道を戻る向きで置き直して探す
+      heading=(stopA||heading)+Math.PI;
+      seedDeparture(save.round,save.flip,save.O,-1);
+      picked=pickPlan(save.O,save.flip,false);
     }
-    if(!chosen){
-      // 条件を満たす置き方がなければ、帯をいちばん横切らないものを選ぶ
-      for(const off of[0,.35,-.35,.7,-.7,1.1,-1.1]){
-        const p=planApproach(off);
-        if(!chosen||p.clear>chosen.clear){chosen=p;chosenDir=Math.atan2(p.O.y-save.O.y,p.O.x-save.O.x)}
-      }
-    }
-    if(!chosen){preFailed=true;showArrow();return}
+    if(!picked){preFailed=true;showArrow();return}
+    const chosen=picked.plan,chosenDir=picked.dir;
     plan=chosen;O=plan.O;flip=plan.flip;
     build();
     nextPre={round:next,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,poem,LINES:[...LINES],trail0:trail.map(t=>({...t})),arrowAngle:chosenDir};
@@ -470,15 +519,15 @@ $('arrow').onclick=async()=>{
     camTo={x:trail[trail.length-1].x,y:trail[trail.length-1].y};
     status();return;
   }
-  // 先読みがなかったときは、その場で準備して歩く
-  phase='load';trail=[];nStep=0;mode='free';plan=null;lastP=null;
+  // 先読みがなかったときは、その場で準備して歩く（置き方の選び方は先読みと同じ）
+  phase='load';plan=null;lastP=null;
   heading=stopA||heading;
-  const sx=stopX||O.x,sy=stopY||O.y;
-  trail.push({x:sx,y:sy,a:heading,cx:sx,cy:sy,n:nStep++});camTo={x:sx,y:sy};
-  while(trail.length<4)freeStep();
+  seedDeparture((next+POEMS.length-1)%POEMS.length,flip,O,1);
+  camTo={x:trail[trail.length-1].x,y:trail[trail.length-1].y};
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
   prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
-  plan=planApproach();O=plan.O;build();mode='free';status();
+  const picked=pickPlan(O,flip,false);
+  plan=picked?picked.plan:planApproach();O=plan.O;build();mode='free';status();
 };
 // 共有：スマートフォンなどは端末の共有画面、それ以外は選択肢を出す
 const SHARE_TEXT='雑踏に消える短歌　榎田ブショネworks.01、”読みの足跡” 雪原を歩いて短歌を読み進めるサイトです。';
