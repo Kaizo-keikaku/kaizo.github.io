@@ -389,6 +389,7 @@ function loadFrame(dt){
   for(let x=bx;x<w;x+=T)for(let y=by;y<h;y+=T)g.drawImage(tileCv,x,y)}
   g.setTransform(k,0,0,k,ox,oy);
   for(const t of trail){
+    if(t.stand)continue; // 立ち位置の目印は足跡として描かない（揃えた足跡がすでに描いてある）
     const age=nStep-1-t.n,al=Math.max(0,Math.min(1,1-(age-16)/14));if(al<=0)continue;g.globalAlpha=al;
     drawSole(g,t.x,t.y,t.a)}
   g.globalAlpha=1;g.setTransform(1,0,0,1,0,0);
@@ -601,10 +602,12 @@ function startWalk(){
   if(!titleOn||!titleField)return;
   titleOn=false;rampN=0;
   // 歩き出しの数歩は、先に決めておいて1歩ずつ出す（タップした瞬間に並ばないように）
-  const home={x:0,y:150,a:heading,cx:0,cy:150,n:0};
+  const home={x:0,y:150,a:heading,cx:0,cy:150,n:0,stand:true};
   trail=[{...home}];nStep=1;footSide=1;
   while(trail.length<4)freeStep();
   seedQueue=trail.slice(1).map(t=>({x:t.x,y:t.y,a:t.a,cx:t.cx,cy:t.cy}));
+  // 一歩目は、揃えた足跡から十分に離す（重ならないように）
+  if(seedQueue.length){const f=seedQueue[0],dx=f.cx-home.cx,dy=f.cy-home.cy,d=Math.hypot(dx,dy);if(d>0&&d<80){const s=80/d;f.cx=home.cx+dx*s;f.cy=home.cy+dy*s;f.x=home.cx+(f.x-home.cx)*s;f.y=home.cy+(f.y-home.cy)*s}}
   plan=planApproach();O=plan.O;
   trail=[{...home}];nStep=1;camTo={x:0,y:150};
   prev={field:titleField,top:titleTop,scene:titleScene,O:{x:0,y:0},flip:false,lamps:TITLE_LAMPS}; // タイトルは、その場に残る
