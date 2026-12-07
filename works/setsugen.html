@@ -482,16 +482,17 @@ function showArrow(){
   a.style.transform='translate(-50%,-50%)';
   a.querySelector('span').style.transform=`rotate(${45+ang*180/Math.PI}deg)`;
 }
-let storming=null,last=0,clock=0,snowAcc=0;
+let storming=null,last=0,clock=0,snowAcc=0,snowPX=0,snowPY=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pat)return;
   // 30msの足切りをやめ、画面のリフレッシュに合わせて描く。カクつきが減る
   const dt=Math.min(.1,(now-last)/1000);last=now;
-  // 雪の時計だけは、軽量化前の描画間隔（約33ms）で刻む。画面のリフレッシュに合わせて毎フレーム進めると、
-  // 高リフレッシュのスマホでは雪が滑らかに流れすぎて、別の動きに見えてしまうため
-  snowAcc+=dt*(still?.6:1);if(snowAcc>=.033){clock+=snowAcc;snowAcc=0}
-  if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowOX-=(cam.x-px)*k;snowOY-=(cam.y-py)*k;return}
+  // 雪の動き（落ちる時計と、歩行で後ろへ流れる分）だけは、軽量化前の描画間隔（約33ms）で刻む。
+  // 画面のリフレッシュに合わせて毎フレーム進めると、高リフレッシュのスマホでは雪が滑らかに流れすぎて、別の動きに見えてしまうため
+  snowAcc+=dt*(still?.6:1);
+  if(snowAcc>=.033){clock+=snowAcc;snowAcc=0;snowOX+=snowPX;snowOY+=snowPY;snowPX=0;snowPY=0}
+  if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowPX-=(cam.x-px)*k;snowPY-=(cam.y-py)*k;return}
   const g=fx.getContext('2d'),w=fx.width,h=fx.height;
   let storm=0;
   if(!storming)g.drawImage(lit,0,0,w,h);
