@@ -26,7 +26,6 @@ button{white-space:nowrap;font:inherit;color:inherit;background:none;border:1px 
 #st{white-space:pre-line;line-height:1.7;background:rgba(233,237,241,.85);color:#53606e;padding:4px 8px}
 .bar{flex-wrap:wrap}
 button{background:rgba(233,237,241,.85)}
-#snow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom,0px));font-size:16px;padding:12px 24px}
 #arrow{position:fixed;z-index:2;left:85%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(233,237,241,.85);border:1px solid #b7c0ca}
 #arrow span{display:block;width:12px;height:12px;border-top:1.5px solid #6d7a88;border-right:1.5px solid #6d7a88;transform:rotate(45deg)}
 #arrow:hover{background:rgba(255,255,255,.95)}
@@ -40,18 +39,14 @@ button{background:rgba(233,237,241,.85)}
 <body>
 <canvas id="c" role="img"></canvas>
 <canvas id="fx" aria-hidden="true"></canvas>
-<button id="snow" hidden>新雪を降らせる</button>
 <button id="arrow" hidden aria-label="次の短歌へ歩く"><span></span></button>
-<div class="bar"><span id="st" aria-live="polite">雪原を歩いています</span><span class="acts"><button id="try" hidden>試し歩き</button><button id="share">友達を連れてくる</button></span></div>
+<div class="bar"><span id="st" aria-live="polite">雪原を歩いています</span><span class="acts"><button id="share">友達を連れてくる</button></span></div>
 <div id="sheet" role="dialog" aria-label="友達を連れてくる" hidden>
 <p>この雪原を友達に知らせる</p>
 <a id="sx" target="_blank" rel="noopener">Xで送る</a><a id="sl" target="_blank" rel="noopener">LINEで送る</a><a id="sf" target="_blank" rel="noopener">Facebookで送る</a>
 <button id="copy">リンクをコピー</button><input id="url" readonly aria-label="このページのURL"><button id="close">閉じる</button>
 </div>
 <script>
-// ここにApps ScriptのウェブアプリURLを貼る（空なら、この画面だけのお試し表示）
-const API='https://script.google.com/macros/s/AKfycbzIoQkve7aA3S_Sl5C_Cgvx1r-G8IgD-7BBozMPzoU1sXNVGcTOUBVpNpL5c8ikA9hF/exec';
-const LIMIT=50; // 判読率（%）がこれを下回ると、新雪のボタンが出る
 // 仮の歌。「/」が行の区切り。差し替え・追加は自由で、最後まで行くと最初に戻る
 const POEMS=[
 '「熱いＣＤを雪へと押し当てて飛び出す棒を前歯で噛み切れ」',
@@ -76,7 +71,7 @@ const POEMS=[
 '振り向けば「女」が裂かれているのれん 色んなものを焼いてきました'
 ];
 const $=id=>document.getElementById(id),c=$('c'),fx=$('fx'),st=$('st');
-let round=0,count=0,trials=0,busy=true,LINES=[],FS=54,W,H,S,dpr,ground,poem,note='',unknown=false,total=null,mine=-1,walking=true,layers=null;
+let round=0,busy=true,LINES=[],FS=54,W,H,S,dpr,ground,poem,walking=true,layers=null;
 let MG=0,BW=0,BH=0,TP=0,pat=null,tileCv=null,fmask=null,flip=false,phase='load',pendingResize=false; // flip: 植樹帯と街灯を右に置く向き。短歌の文字は反転しない
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const mk=()=>{const e=document.createElement('canvas');e.width=c.width;e.height=c.height;return e};
@@ -169,11 +164,8 @@ function buildScene(){
     blob(bx,y,7,7,'#3f4954');blob(x,y,21,21,'#48525d');mound(x-1,y-2,16,15);}
   g.setTransform(1,0,0,1,0,0);feather(scene);
 }
-// ふだんは夜。新雪のときだけ夜が明けて朝になり、また日が暮れる
+// 雪原は夜。街灯が灯る
 const NIGHT=[52,66,108];
-// 新雪の演出の光（秒, 雪原に掛ける色, 街灯の明るさ）
-const SKY=[[0,NIGHT,1],[4,[40,54,94],1],[6,[116,118,168],.85],[7.5,[248,190,182],.35],[9,[255,238,208],0],[10,[255,255,255],0],[11.5,[255,255,255],0],[13,[250,190,135],.2],[14.5,[130,112,160],.8],[16,NIGHT,1]];
-function sky(t){let i=1;while(i<SKY.length-1&&t>SKY[i][0])i++;const[a,p,m]=SKY[i-1],[b,q,n]=SKY[i],k=Math.min(1,Math.max(0,(t-a)/(b-a)));return[p.map((v,j)=>v+(q[j]-v)*k|0),m+(n-m)*k]}
 function glowSprite(size,stops){const e=document.createElement('canvas');e.width=e.height=size;const g=e.getContext('2d'),l=g.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);stops.forEach(([p,c])=>l.addColorStop(p,c));g.fillStyle=l;g.fillRect(0,0,size,size);return e}
 // 街灯の光の絵。大きなグラデーションを毎フレーム塗る代わりに、これを貼る
 const lampGlow=glowSprite(1024,[[0,'rgba(170,128,76,1)'],[.35,'rgba(125,95,60,1)'],[.7,'rgba(68,53,38,1)'],[1,'rgba(0,0,0,0)']]);
@@ -210,7 +202,7 @@ function illuminate(g,col,on=1,ox=0,oy=0,pool=0,extra=null){
 const lit=document.createElement('canvas');
 function shade(target,src){target.width=fx.width;target.height=fx.height;const g=target.getContext('2d');g.drawImage(src,0,0);illuminate(g,NIGHT)}
 function paint(){shade(lit,c)}
-// n人目の道。何首目か(round)と順番から、どの画面でも同じ道になる
+// この歌で自分が歩く道。何首目か(round)から決まるので、どの画面でも同じ道になる
 // 植樹帯は道路の端。道は帯に近づくと手前で向きを変え、帯のほうへは決して出入りしない
 const XMIN=-175; // 歩ける範囲の左端（植樹帯の右の縁は約-236）
 const turnTo=(a,t,max)=>{let d=(t-a+Math.PI*3)%(Math.PI*2)-Math.PI;return a+Math.max(-max,Math.min(max,d))};
@@ -230,64 +222,24 @@ function steps(n){
     const p=line[Math.max(0,i-1)],q=line[Math.min(line.length-1,i+1)],h=Math.atan2(q[1]-p[1],q[0]-p[0]),s=i%2?15:-15;
     return [x-Math.sin(h)*s,y+Math.cos(h)*s,h+(r()-.5)*.2]}).map(([x,y,a])=>flip?[-x,y,Math.PI-a]:[x,y,a]);
 }
-// 足あとの道筋は、歌と順番が決まればいつも同じ。計算し直さず、使い回す
-const stepsCache=new Map();
-function stepsCached(n){
-  const key=round+'|'+(flip?1:0)+'|'+n;
-  let v=stepsCache.get(key);
-  if(!v){v=steps(n);if(stepsCache.size>4000)stepsCache.clear();stepsCache.set(key,v)}
-  return v;
-}
-const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2);p.globalCompositeOperation='source-over'};
-// 判読率：一文字ごとに残った面積を調べる。画面の大きさに左右されない座標で計算する
-function readability(people){
-  const m=document.createElement('canvas');m.width=300;m.height=450;const g=m.getContext('2d',{willReadFrequently:true});
-  g.setTransform(.5,0,0,.5,150,225);g.fillStyle='#000';g.font='600 54px "Klee One",serif';g.textAlign='center';g.textBaseline='middle';
-  const chars=layout();g.font='600 '+FS+'px "Klee One",serif';chars.forEach(o=>g.fillText(o.ch,o.x,o.y));
-  const sum=()=>{const d=g.getImageData(0,0,300,450).data;return chars.map(o=>{let t=0;for(let y=Math.max(0,(o.y-28)/2+225|0);y<Math.min(450,(o.y+28)/2+225);y++)for(let x=Math.max(0,(o.x-28)/2+150|0);x<Math.min(300,(o.x+28)/2+150);x++)t+=d[(y*300+x)*4+3];return t})};
-  const before=sum();for(let n=0;n<Math.min(people,1000);n++)stepsCached(n).forEach(f=>erase(g,f));const after=sum();
-  // 残り75%以上の字は読める、30%以下は読めない、その間はなだらかに
-  return 100*after.reduce((t,v,i)=>t+Math.min(1,Math.max(0,(v/(before[i]||1)-.3)/.45)),0)/chars.length;
-}
-// 判読率は、歌と人数が変わらない限り同じ。計算し直さず、使い回す
-let readCacheKey='',readCacheVal=0;
-function readRate(people){const key=round+'|'+(flip?1:0)+'|'+people;if(key!==readCacheKey){readCacheKey=key;readCacheVal=readability(people)}return readCacheVal}
 function stamp([x,y,a]){
-  const{g,p}=layers;erase(p,[x,y,a]);
-  drawSole(g,x,y,a);
+  drawSole(layers.g,x,y,a);
 }
 function compose(){const out=c.getContext('2d');out.drawImage(ground,0,0);crop(out,layers.field);out.drawImage(layers.top,0,0);crop(out,scene);paint()}
 const onScreen=([x,y])=>Math.abs(x)<W/2/S+20&&Math.abs(y)<H/2/S+20;
 function draw(){
-  const total=Math.min(count+trials,1000);
-  // 雪原を作り直すのは、歌が変わったとき・人数が減ったとき（新雪）・まだ無いときだけ
-  if(!layers||layers.round!==round||total<layers.stamped){
+  // 雪原を作り直すのは、歌が変わったとき・まだ無いときだけ。足あとは歩きながら付ける
+  if(!layers||layers.round!==round){
     const ftc=mkBig(),g=ftc.getContext('2d'),top=mk(),p=top.getContext('2d');
     p.drawImage(poem,0,0);worldBig(g);world(p);
-    layers={field:ftc,top,g,p,round,stamped:0,mineLine:null,mineLiveEnd:-1,mineRemainderDone:false,mineLineRound:-1,mineStatic:false};
+    layers={field:ftc,top,g,p,round};
     feather(ftc);
   }
-  // 自分の分は歩いてつけるので、歩いている間は描かない。歩いたあと、残りの分だけ付ける
-  const live=layers.mineLine&&layers.mineLiveEnd>=0&&layers.mineLineRound===round;
-  for(let n=layers.stamped;n<total;n++){
-    if(phase!=='idle'&&n===mine)continue;
-    if(live&&n===mine)continue;
-    if(n===mine)layers.mineStatic=true;
-    stepsCached(n).forEach(stamp);
-  }
-  if(live&&!layers.mineRemainderDone&&!layers.mineStatic&&phase==='idle'&&mine>=0&&mine<total){
-    layers.mineLine.slice(layers.mineLiveEnd+1).forEach(stamp);
-    layers.mineRemainderDone=true;
-  }
-  layers.stamped=total;
   compose();
 }
 function status(){
-  const rate=readRate(count+trials);
-  c.setAttribute('aria-label',rate<LIMIT?'足あとに埋もれた雪原':'雪原に書かれた短歌：'+LINES.join(' '));
-  const num=v=>unknown||v===null?'—':v;
-  st.textContent=phase!=='idle'?'雪原を歩いています':'この歌を通った人数　'+num(count+trials)+'人\nいまの歌　'+num(round+1)+'首目'+(note?'\n（'+note+'）':'');
-  $('snow').hidden=busy||walking||rate>=LIMIT;
+  c.setAttribute('aria-label','雪原に書かれた短歌：'+LINES.join(' '));
+  st.textContent=phase!=='idle'?'雪原を歩いています':'いまの歌　'+(round+1)+'首目';
 }
 // 短歌の絵は、歌と画面の大きさが同じなら作り直さない
 let pressCacheKey='',pressCacheImg=null;
@@ -296,7 +248,7 @@ function build(){buildGround();buildScene();setPoem();layers=null;draw();status(
 function resizeAll(){sizeCanvases();build();nextPre=null;preFailed=false;showArrow();preloadNext()}
 const ease=(a,b,t)=>{const k=Math.min(1,Math.max(0,(t-a)/(b-a)));return k*k*(3-2*k)};
 // 「動きを減らす」設定でもアニメーションを動かすため、設定を意図的に無視する。
-// この作品では歩行・夜明け・降雪のアニメーション自体が表現の中心のため。
+// この作品では歩行・降雪のアニメーション自体が表現の中心のため。
 const still=false;
 // 雪の粒（ふちの柔らかさ違いを先に作っておく）
 const SPRITES=[.15,.45,.75].map(core=>{const e=document.createElement('canvas');e.width=e.height=48;const g=e.getContext('2d'),l=g.createRadialGradient(24,24,0,24,24,24);l.addColorStop(0,'#eef3ff');l.addColorStop(core,'rgba(238,243,255,.85)');l.addColorStop(1,'rgba(238,243,255,0)');g.fillStyle=l;g.fillRect(0,0,48,48);return e});
@@ -330,7 +282,7 @@ function snowfall(g,t,storm){
 // ===== 読み込み中の足あと =====
 // 雪と地面だけの世界を、自分の足あとが一歩ずつ増えていく。新しい足あとはいつも画面の中央に来る。
 // 準備ができたら、進む先にある短歌の雪原へ近づき、その道を通り過ぎる。
-const STEP=48; // 歩幅。足跡を大きくした分、広くする
+const STEP=48; // 歩幅
 let trail=[],cam={x:0,y:0},camTo={x:0,y:0},nStep=0,footSide=1,heading=Math.random()*Math.PI*2,stepClock=0,mode='free',plan=null,O={x:0,y:0};
 let stopX=0,stopY=0,stopA=0,lastP=null; // 立ち止まった足跡の位置と向かう方向。矢印はここからまた伸びる
 let prev=null; // いま立っている短歌の雪原（短歌・足跡・街灯・植樹帯）。次の歌へ歩く間は、そのまま残して一緒に動かす
@@ -347,7 +299,7 @@ function planApproach(phiOff){
   const k=S*dpr,wv=W/2/S,hv=H/2/S,mgW=MG/k,Tw=TP/k,last=trail[trail.length-1],P0={x:last.cx,y:last.cy},th=heading;
   const wrap=a=>((a+Math.PI*3)%(Math.PI*2))-Math.PI,recent=trail.slice(-26);let best=null;
   for(const f of[false,true]){
-    flip=f;const P=stepsCached(mine);let iM=P.findIndex(onScreen);if(iM<0)iM=0;
+    flip=f;const P=steps(round);let iM=P.findIndex(onScreen);if(iM<0)iM=0;
     const at=i=>P[Math.min(P.length-1,Math.max(0,i))],a0=at(iM),a2=at(iM+2),aM=Math.atan2(a2[1]-a0[1],a2[0]-a0[0]);
     const phi=th+wrap(aM-th)/2+(phiOff||0),e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv;
     let D=e+mgW+80; // 短歌の路面までの距離を短くし、歩く時間を短くする（速度は変えない）
@@ -388,7 +340,6 @@ function advance(){
     // 立ち止まって短歌を読む：残りの足跡はまとめて付けず、ここで歩行を止める
     if(i>plan.iEnd){if(lastP){stopX=O.x+lastP[0];stopY=O.y+lastP[1];stopA=lastP[2]}mode='return';camTo={x:O.x,y:O.y};return}
     const p=plan.P[i];stamp(p);camTo={x:O.x+p[0],y:O.y+p[1]};lastP=p;
-    if(layers){layers.mineLine=plan.P;layers.mineLiveEnd=i;layers.mineLineRound=round}
     // 短歌の中心にある程度近づいたら、そこで合流して中心へ戻る。画面の外まで通り過ぎない
     if(i>=plan.iM&&Math.hypot(p[0],p[1])<120){stopX=O.x+p[0];stopY=O.y+p[1];stopA=p[2];mode='return';camTo={x:O.x,y:O.y};return}
   }
@@ -430,16 +381,14 @@ function finishWalk(){
   if(pendingResize){pendingResize=false;resizeAll()}
   preFailed=false;preloadNext(); // 止まったら、次を先読みしておく
 }
-// 次の短歌を先読みする。矢印を押したときに描き直さないための準備で、数えたり記録したりはしない
+// 次の短歌を先読みする。矢印を押したときに描き直さないための準備
 async function preloadNext(){
-  if(preloading||phase!=='idle'||nextPre||!API)return;
+  if(preloading||phase!=='idle'||nextPre)return;
   preloading=true;
   try{
     const next=(round+1)%POEMS.length;
-    let d;
-    try{d=await ask('?action=peek&poem='+next)}catch(e){preFailed=true;showArrow();return}
-    const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,count,mine,heading};
-    round=next;count=d.count;total=d.total;mine=Math.min(count,1000)-1;
+    const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,heading};
+    round=next;
     heading=stopA||heading;
     const sx=stopX||save.O.x,sy=stopY||save.O.y;
     trail=[];nStep=0;mode='free';plan=null;
@@ -470,8 +419,8 @@ async function preloadNext(){
     if(!chosen){preFailed=true;showArrow();return}
     plan=chosen;O=plan.O;flip=plan.flip;
     build();
-    nextPre={round:next,count:d.count,total:d.total,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,mine,poem,LINES:[...LINES],trail0:trail.map(t=>({...t})),arrowAngle:chosenDir};
-    flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;count=save.count;mine=save.mine;heading=save.heading;
+    nextPre={round:next,O:{x:O.x,y:O.y},layers,scene,flip:plan.flip,plan,poem,LINES:[...LINES],trail0:trail.map(t=>({...t})),arrowAngle:chosenDir};
+    flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;heading=save.heading;
     trail=[];nStep=0;mode='done';plan=null;
     compose();status();showArrow();
   }catch(e){preFailed=true;showArrow()}finally{preloading=false}
@@ -482,7 +431,7 @@ function showArrow(){
   const a=$('arrow');
   if(phase!=='idle'||busy||walking){a.hidden=true;return}
   // 次の歌の先読みが終わり、正確な方向が分かるまで矢印は出さない（先読みに失敗したときだけ、予備として出す）
-  if(API&&!nextPre&&!preFailed){a.hidden=true;return}
+  if(!nextPre&&!preFailed){a.hidden=true;return}
   a.hidden=false;
   const ang=nextPre?nextPre.arrowAngle:(stopA||heading),dx=Math.cos(ang),dy=Math.sin(ang);
   const chars=layout(),hw=(Math.max(...chars.map(o=>Math.abs(o.x)))+90)*S,hh=(Math.max(...chars.map(o=>Math.abs(o.y)))+90)*S;
@@ -493,7 +442,7 @@ function showArrow(){
   a.style.transform='translate(-50%,-50%)';
   a.querySelector('span').style.transform=`rotate(${45+ang*180/Math.PI}deg)`;
 }
-let storming=null,last=0,clock=0,snowAcc=0;
+let last=0,clock=0,snowAcc=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!pat)return;
@@ -504,65 +453,28 @@ function frame(now){
   // 後ろへの流れは歩行に合わせる。ただし一歩ごとにカメラが脈打つと雪まで脈打つので、流れのほうはなだらかに追わせる
   if(phase!=='idle'){const px=cam.x,py=cam.y;loadFrame(dt);const k=S*dpr;snowTX-=(cam.x-px)*k;snowTY-=(cam.y-py)*k;const f=1-Math.exp(-dt*7);snowOX+=(snowTX-snowOX)*f;snowOY+=(snowTY-snowOY)*f;return}
   const g=fx.getContext('2d'),w=fx.width,h=fx.height;
-  let storm=0;
-  if(!storming)g.drawImage(lit,0,0,w,h);
-  else{
-    storming.start??=now;const t=(now-storming.start)/1000,len=still?2:16;
-    // 古い足あとの上に雪が積もり、明け方に次の歌が現れる
-    const cover=still?1-ease(0,len,t):1-ease(6.5,9,t);
-    g.drawImage(still?lit:c,0,0,w,h);
-    if(cover>0){g.globalAlpha=cover;g.drawImage(storming.old,0,0,w,h);if(!still){g.globalAlpha=cover*ease(1.5,6,t);g.drawImage(storming.plain,0,0,w,h)}g.globalAlpha=1}
-    if(!still){illuminate(g,...sky(t));storm=ease(0,2,t)*(1-ease(7,10,t))}
-    if(t>=len){storming=null;busy=false;status();showArrow()}
-  }
-  snowfall(g,clock,storm);
-}
-function newSnow(next){
-  // still=false のため、夜明けの演出ありで歌を切り替える
-  const old=document.createElement('canvas');old.width=c.width;old.height=c.height;old.getContext('2d').drawImage(still?lit:c,0,0);
-  next();draw();
-  const plain=mk(),p=plain.getContext('2d');p.drawImage(ground,0,0);crop(p,scene);
-  storming={old,plain};
+  g.drawImage(lit,0,0,w,h);
+  snowfall(g,clock,0);
 }
 requestAnimationFrame(frame);
-async function ask(q){const r=await fetch(API+q,{signal:AbortSignal.timeout(20000)}),d=await r.json();if(Number.isInteger(d.poem))d.round=d.poem;if(!Number.isInteger(d.round)||!Number.isInteger(d.count))throw 0;if(!Number.isInteger(d.total))d.total=null;return d}
-$('snow').onclick=async()=>{
-  busy=true;$('snow').hidden=true;$('arrow').hidden=true;note='';
-  // 新雪は次の歌へ進まない。この歌の足跡だけを消して、同じ歌をもう一度表示する
-  let d={round,count:0,total};
-  // 試し歩きで埋めただけのときは、みんなの雪原は変えない
-  if(API&&readRate(count)<LIMIT){try{d=await ask('?action=snow&poem='+round)}catch(e){busy=false;note='雪を降らせられませんでした。もう一度押してください';status();showArrow();return}}
-  else if(API)note='試し歩き・保存されません';
-  newSnow(()=>{unknown=false;total=d.total;count=d.count;trials=0;setPoem()});
-};
-// 矢印：立ち止まった方向へ歩いて、雪の中の次の短歌へ行く
+// 矢印：雪の中を歩いて、次の短歌へ行く
 $('arrow').onclick=async()=>{
   if(busy||phase!=='idle')return;
-  busy=true;walking=true;$('arrow').hidden=true;$('snow').hidden=true;note='';
+  busy=true;walking=true;$('arrow').hidden=true;
   // 先読みが終わるのを少し待つ。読み込み中は、歩き出す前に準備が整う
   for(let i=0;i<50&&preloading;i++)await new Promise(r=>setTimeout(r,100));
   const next=(round+1)%POEMS.length;
-  let d={round:next,count:1,total};
-  if(API){try{d=await ask('?action=walk&poem='+next)}catch(e){busy=false;walking=false;note='次の歌へ進めませんでした。もう一度矢印を押してください';status();showArrow();return}}
-  round=d.round;count=d.count;total=d.total;trials=0;unknown=false;
-  mine=Math.min(count,1000)-1;
-  // 先読みしてある次の歌へ歩く。描き直さないので、街灯や植樹帯や足跡はそのまま残る
+  round=next;
+  // 先読みしてある次の歌へ歩く。描き直さないので、街灯や植樹帯はそのまま残る
   if(nextPre&&nextPre.round===next){
     const np=nextPre;nextPre=null;
-    // 先読みのあとに誰か来ていたら、その人の分だけ足跡を足す
-    if(d.count!==np.count){
-      const save={flip,O:{x:O.x,y:O.y},layers,scene,poem,LINES:[...LINES],round,count,mine};
-      O=np.O;layers=np.layers;scene=np.scene;flip=np.flip;round=np.round;count=d.count;mine=Math.min(count,1000)-1;poem=np.poem;LINES=np.LINES;plan=np.plan;
-      draw();np.layers=layers;np.plan=plan;
-      flip=save.flip;O=save.O;layers=save.layers;scene=save.scene;poem=save.poem;LINES=save.LINES;round=save.round;count=save.count;mine=save.mine;
-    }
     prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
-    O=np.O;layers=np.layers;scene=np.scene;flip=np.flip;plan=np.plan;round=np.round;count=d.count;total=d.total;mine=Math.min(count,1000)-1;
+    O=np.O;layers=np.layers;scene=np.scene;flip=np.flip;plan=np.plan;
     phase='load';trail=np.trail0.map(t=>({...t}));nStep=trail.length;mode='curve';lastP=null;
     camTo={x:trail[trail.length-1].x,y:trail[trail.length-1].y};
     status();return;
   }
-  // 先読みがなかったときは、いままで通りその場で準備して歩く
+  // 先読みがなかったときは、その場で準備して歩く
   phase='load';trail=[];nStep=0;mode='free';plan=null;lastP=null;
   heading=stopA||heading;
   const sx=stopX||O.x,sy=stopY||O.y;
@@ -572,10 +484,8 @@ $('arrow').onclick=async()=>{
   prev=layers?{field:layers.field,top:layers.top,scene,O:{x:O.x,y:O.y},flip}:null;
   plan=planApproach();O=plan.O;build();mode='free';status();
 };
-$('try').onclick=()=>{if(busy)return;trials+=5;draw();status()};
-$('try').hidden=!new URLSearchParams(location.search).has('test');
 // 共有：スマートフォンなどは端末の共有画面、それ以外は選択肢を出す
-const SHARE_TEXT='雑踏に消える短歌　榎田ブショネworks.01、”読みの足跡” サイトに人が来るたびに読めなくなる短歌です。';
+const SHARE_TEXT='雑踏に消える短歌　榎田ブショネworks.01、”読みの足跡” 雪原を歩いて短歌を読み進めるサイトです。';
 const pageUrl=location.origin+location.pathname,enc=encodeURIComponent;
 $('sx').href='https://twitter.com/intent/tweet?text='+enc(SHARE_TEXT)+'&url='+enc(pageUrl);
 $('sl').href='https://social-plugins.line.me/lineit/share?url='+enc(pageUrl);
@@ -592,12 +502,7 @@ let timer;addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(()
 (async()=>{
   sizeCanvases();freeStep();cam={...camTo};
   const font=document.fonts.load('600 54px "Klee One"',POEMS.join('')).catch(()=>{});
-  let d={round:0,count:1,total:1};
-  if(API)try{d=await ask('?action=visit&poem=0')}catch(e){unknown=true;note='数えられませんでした'}
   await Promise.race([font,new Promise(r=>setTimeout(r,4000))]);
-  round=d.round;count=d.count;total=unknown?null:d.total;
-  mine=Math.min(count,1000)-1;
-  if(still||mine<0){flip=false;phase='idle';walking=false;busy=false;build();showArrow();preloadNext();return}
   while(trail.length<4)await new Promise(r=>setTimeout(r,100));
   await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); // 歩く表示を一度描いてから、重い準備をする
   plan=planApproach();O=plan.O;build();mode='free';
