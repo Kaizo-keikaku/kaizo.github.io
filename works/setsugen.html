@@ -141,8 +141,7 @@ function sole(g,x,y,a,fill,dx,dy,k){g.save();g.translate(x+dx,y+dy);g.rotate(a);
 // 足跡を1枚の絵にしておく。楕円を3つずつ描く代わりに、回転して貼るだけ。見た目は同じ
 const SOLE_W=56,SOLE_H=36,SOLE_S=4;
 const soleSprite=(()=>{const e=document.createElement('canvas');e.width=SOLE_W*SOLE_S;e.height=SOLE_H*SOLE_S;const g=e.getContext('2d');g.translate(e.width/2,e.height/2);g.scale(SOLE_S,SOLE_S);sole(g,0,0,0,'rgba(255,255,255,.85)',2,3,1.12);sole(g,0,0,0,'rgba(112,134,162,.34)',0,0,1);sole(g,0,0,0,'rgba(218,226,234,.75)',1.5,2,.7);return e})();
-const FOOT=1.4; // 足跡の大きさ（従来比）
-function drawSole(g,x,y,a){g.save();g.translate(x,y);g.rotate(a);g.drawImage(soleSprite,-SOLE_W*FOOT/2,-SOLE_H*FOOT/2,SOLE_W*FOOT,SOLE_H*FOOT);g.restore()}
+function drawSole(g,x,y,a){g.save();g.translate(x,y);g.rotate(a);g.drawImage(soleSprite,-SOLE_W/2,-SOLE_H/2,SOLE_W,SOLE_H);g.restore()}
 // 街灯の灯りの位置（歌の中心が原点）
 const LAMPS=[[232,-285],[232,285]];
 let scene;
@@ -239,7 +238,7 @@ function stepsCached(n){
   if(!v){v=steps(n);if(stepsCache.size>4000)stepsCache.clear();stepsCache.set(key,v)}
   return v;
 }
-const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2*FOOT);p.globalCompositeOperation='source-over'};
+const erase=(p,[x,y,a])=>{p.globalCompositeOperation='destination-out';sole(p,x,y,a,'rgba(0,0,0,.88)',0,0,1.2);p.globalCompositeOperation='source-over'};
 // 判読率：一文字ごとに残った面積を調べる。画面の大きさに左右されない座標で計算する
 function readability(people){
   const m=document.createElement('canvas');m.width=300;m.height=450;const g=m.getContext('2d',{willReadFrequently:true});
@@ -341,22 +340,29 @@ function planApproach(phiOff){
   for(const f of[false,true]){
     flip=f;const P=stepsCached(mine);let iM=P.findIndex(onScreen);if(iM<0)iM=0;
     const at=i=>P[Math.min(P.length-1,Math.max(0,i))],a0=at(iM),a2=at(iM+2),aM=Math.atan2(a2[1]-a0[1],a2[0]-a0[0]);
-    const phi=th+wrap(aM-th)/2+(phiOff||0),e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv,D=e+mgW+80; // 短歌の路面までの距離を短くし、歩く時間を短くする（速度は変えない）
-    // 雪の地面の継ぎ目に合わせて、雪原の位置を丸める
-    const ox=Math.round((P0.x+Math.cos(phi)*D-a0[0])/Tw)*Tw,oy=Math.round((P0.y+Math.sin(phi)*D-a0[1])/Tw)*Tw,M={x:ox+a0[0],y:oy+a0[1]};
-    const kk=Math.hypot(M.x-P0.x,M.y-P0.y)*.42;
-    const B=t=>{const u=1-t,b0=u*u*u,b1=3*u*u*t,b2=3*u*t*t,b3=t*t*t;
-      return[b0*P0.x+b1*(P0.x+Math.cos(th)*kk)+b2*(M.x-Math.cos(aM)*kk)+b3*M.x,b0*P0.y+b1*(P0.y+Math.sin(th)*kk)+b2*(M.y-Math.sin(aM)*kk)+b3*M.y]};
-    const tab=[];let len=0,prev=B(0);tab.push([0,prev]);for(let i=1;i<=300;i++){const q=B(i/300);len+=Math.hypot(q[0]-prev[0],q[1]-prev[1]);tab.push([len,q]);prev=q}
-    const n=Math.max(4,Math.round(len/STEP)),curve=[];let side=footSide,ti=0;
-    for(let j=1;j<n;j++){
-      const sLen=j*len/n;while(ti<tab.length-2&&tab[ti+1][0]<sLen)ti++;
-      const p=tab[ti][1],q=tab[Math.min(tab.length-1,ti+2)][1],h=Math.atan2(q[1]-p[1],q[0]-p[0]);side=-side;const o=side*15;
-      curve.push({x:p[0]-Math.sin(h)*o,y:p[1]+Math.cos(h)*o,a:h+(Math.random()-.5)*.2,cx:p[0],cy:p[1]});
+    const phi=th+wrap(aM-th)/2+(phiOff||0),e=Math.abs(Math.cos(phi))*wv+Math.abs(Math.sin(phi))*hv;
+    let D=e+mgW+80; // 短歌の路面までの距離を短くし、歩く時間を短くする（速度は変えない）
+    // 置いた雪原（短歌・足跡・街灯）が、いま見ている画面に少しでも入るようなら、画面の外に出るまで遠ざける
+    for(let bump=0;;bump++){
+      // 雪の地面の継ぎ目に合わせて、雪原の位置を丸める
+      const ox=Math.round((P0.x+Math.cos(phi)*D-a0[0])/Tw)*Tw,oy=Math.round((P0.y+Math.sin(phi)*D-a0[1])/Tw)*Tw,M={x:ox+a0[0],y:oy+a0[1]};
+      const kk=Math.hypot(M.x-P0.x,M.y-P0.y)*.42;
+      const B=t=>{const u=1-t,b0=u*u*u,b1=3*u*u*t,b2=3*u*t*t,b3=t*t*t;
+        return[b0*P0.x+b1*(P0.x+Math.cos(th)*kk)+b2*(M.x-Math.cos(aM)*kk)+b3*M.x,b0*P0.y+b1*(P0.y+Math.sin(th)*kk)+b2*(M.y-Math.sin(aM)*kk)+b3*M.y]};
+      const tab=[];let len=0,prev=B(0);tab.push([0,prev]);for(let i=1;i<=300;i++){const q=B(i/300);len+=Math.hypot(q[0]-prev[0],q[1]-prev[1]);tab.push([len,q]);prev=q}
+      const n=Math.max(4,Math.round(len/STEP)),curve=[];let side=footSide,ti=0;
+      for(let j=1;j<n;j++){
+        const sLen=j*len/n;while(ti<tab.length-2&&tab[ti+1][0]<sLen)ti++;
+        const p=tab[ti][1],q=tab[Math.min(tab.length-1,ti+2)][1],h=Math.atan2(q[1]-p[1],q[0]-p[0]);side=-side;const o=side*15;
+        curve.push({x:p[0]-Math.sin(h)*o,y:p[1]+Math.cos(h)*o,a:h+(Math.random()-.5)*.2,cx:p[0],cy:p[1]});
+      }
+      const xs=[...recent,...curve].map(t=>t.x);
+      const clear=f?ox+236-Math.max(...xs):Math.min(...xs)-(ox-236); // 帯の縁と、足あとの間の距離
+      // 画面との重なり：いまの歌の中心は歩き出しの位置から200以内にある。雪原の広がりは中心から（画面の半分＋余白）
+      const overlap=Math.abs(ox-P0.x)<wv*2+mgW+200&&Math.abs(oy-P0.y)<hv*2+mgW+200;
+      if(!overlap||bump>=10){if(!best||clear>best.clear)best={flip:f,P,iM,O:{x:ox,y:oy},curve,clear,e,mgW};break}
+      D+=250;
     }
-    const xs=[...recent,...curve].map(t=>t.x);
-    const clear=f?ox+236-Math.max(...xs):Math.min(...xs)-(ox-236); // 帯の縁と、足あとの間の距離
-    if(!best||clear>best.clear)best={flip:f,P,iM,O:{x:ox,y:oy},curve,clear,e,mgW};
   }
   flip=best.flip;
   // 短歌にいちばん近づく足あと。そこで立ち止まる
